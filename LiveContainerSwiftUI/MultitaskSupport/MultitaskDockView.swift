@@ -502,30 +502,16 @@ class AppInfoProvider {
     /// side-swipe switch on, an inward pull on the
     /// handle draws a three-icon ribbon out of the edge
     /// under the finger, on a shallow arc, while the
-    /// whole stage blurs dark; sliding steps the
-    /// highlight through the dock's own order with Home
-    /// as the last stop; releasing fully pulled-in
-    /// switches to the highlighted stop. The long-press
-    /// summon it first shipped with was hers to cancel
-    /// an hour later — press-and-hold read unfluent
-    /// next to one unbroken slide.
+    /// stage stays fully transparent — no shade, no
+    /// pointer (2026-11-30: both read as clutter);
+    /// sliding steps the highlight through the dock's
+    /// own order with Home as the last stop; releasing
+    /// fully pulled-in switches to the highlighted
+    /// stop. The long-press summon it first shipped
+    /// with was hers to cancel an hour later —
+    /// press-and-hold read unfluent next to one
+    /// unbroken slide.
     private var quickSwitchView: LCDockQuickSwitchView?
-    /// The session's stage veil and the animator that
-    /// scrubs its blur (see makeQuickSwitchVeil).
-    private var quickSwitchDim: UIVisualEffectView?
-    private var quickSwitchDimAnimator: UIViewPropertyAnimator?
-    /// The pre-pull veil (Ann 2026-11-30): before the
-    /// direction lock, an inward lean already blurs
-    /// the stage on the session's own curve, so the
-    /// finger has an answer from its first travel — a
-    /// slow diagonal entry can sit undecided for a
-    /// long stretch, and without this that whole
-    /// stretch is dead. If the pull locks,
-    /// beginQuickSwitch adopts this very view as the
-    /// session veil; if the drag becomes a move or
-    /// dies undecided, it fades back out.
-    private var quickSwitchPreDim: UIVisualEffectView?
-    private var quickSwitchPreDimAnimator: UIViewPropertyAnimator?
     /// (uuid, name) per stop; a nil uuid is Home.
     private var quickSwitchStops: [(uuid: String?, name: String)] = []
     private var quickSwitchStartIndex = 0
@@ -551,17 +537,13 @@ class AppInfoProvider {
     /// How far in (pt) a pull must reach to count as
     /// fully summoned: the release gate, and the travel
     /// the reveal progress is measured over.
-    private var quickSwitchPullTravel: CGFloat { 48 }
+    private var quickSwitchPullTravel: CGFloat { 32 }
 
     private func handleQuickSwitch(phase: LCQuickSwitchPhase, travel: CGPoint, velocity: CGPoint) {
         let onRight = hiddenHandle?.isOnRightSide ?? true
         let inward = onRight ? -travel.x : travel.x
         let progress = min(max(inward / quickSwitchPullTravel, 0), 1)
         switch phase {
-        case .prePull:
-            updateQuickSwitchPreDim(progress: progress)
-        case .prePullCancel:
-            clearQuickSwitchPreDim()
         case .began:
             beginQuickSwitch()
             // The same event's travel already counts
@@ -581,18 +563,17 @@ class AppInfoProvider {
                 settleQuickSwitch(inwardVelocity: onRight ? -velocity.x : velocity.x)
                 return
             }
-            // Flick projection (Ann 2026-11-30): a fast
-            // release commits the stop the slide was
-            // heading to, not just the one under the
-            // highlight at lift-off. The finger's
-            // remaining momentum is converted at the
-            // slide's own gearing over 0.18s and capped
-            // at two stops, so a wild flick cannot skip
-            // the list; below the speed threshold the
-            // release is deliberate and the nearest
-            // stop rules, exactly as before.
+            // Flick projection: a fast release commits
+            // the stop the slide was heading to, not
+            // just the one under the highlight at
+            // lift-off. The finger's remaining momentum
+            // is converted at the slide's own gearing
+            // over 0.18s and capped at two stops, so a
+            // wild flick cannot skip the list; below the
+            // speed threshold the release is deliberate
+            // and the nearest stop rules.
             if abs(velocity.y) > 250 {
-                let momentum = -velocity.y / 80 * 0.18
+                let momentum = -velocity.y / 60 * 0.18
                 let projected = quickSwitchPosition + min(max(momentum, -2), 2)
                 quickSwitchLastStep = min(max(Int(projected.rounded()), 0),
                                            quickSwitchStops.count - 1)
@@ -621,20 +602,19 @@ class AppInfoProvider {
 
     private func updateQuickSwitch(travel: CGPoint, progress: CGFloat) {
         guard let strip = quickSwitchView else { return }
-        // The reveal follows the finger exactly: veil
-        // and ribbon both scale with the pull, so
-        // pulling back out retracts them the same way.
+        // The reveal follows the finger exactly, so
+        // pulling back out retracts the ribbon the
+        // same way. No stage shade any more: the fan
+        // is fully transparent over the content.
         strip.setReveal(progress)
-        quickSwitchDimAnimator?.fractionComplete = progress
-        // One stop per 80pt of finger travel, counted
-        // on the TOTAL drag (Ann 2026-11-30): the
-        // finger may wander well off the ribbon and
-        // the steps keep counting. The ribbon's own
-        // pitch is tighter than 80 — the gearing is
-        // deliberate (her word: the slide must travel
-        // further than the ribbon moves, or it does
-        // not feel like anything).
-        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / 80
+        // One stop per 60pt of finger travel, counted
+        // on the TOTAL drag: the finger may wander well
+        // off the ribbon and the steps keep counting.
+        // The ribbon's own pitch is tighter than 60 —
+        // the gearing is deliberate: the slide must
+        // travel further than the ribbon moves, or it
+        // does not feel like anything.
+        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / 60
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
@@ -709,46 +689,30 @@ class AppInfoProvider {
         quickSwitchPastStart = false
         quickSwitchPastEnd = false
 
-        // The whole stage blurs under the ribbon (Ann
-        // 2026-11-30: the flat dim became frosted
-        // glass — a dark material, so the stage keeps
-        // its colours but loses every detail that
-        // fought the icons; still no plate or panel
-        // behind the icons themselves — she found the
-        // fading plate ugly). It takes no touches; the
-        // session's one finger is already on the
-        // handle. A pre-pull veil already on stage is
-        // adopted as this session's veil — it is
-        // already showing exactly this progress's
-        // worth of blur.
-        let dim: UIVisualEffectView
-        if let preDim = quickSwitchPreDim {
-            quickSwitchPreDim = nil
-            dim = preDim
-            quickSwitchDimAnimator = quickSwitchPreDimAnimator
-            quickSwitchPreDimAnimator = nil
-        } else {
-            let veil = makeQuickSwitchVeil(in: parent)
-            dim = veil.view
-            quickSwitchDimAnimator = veil.animator
-        }
-        quickSwitchDim = dim
-
         let strip = LCDockQuickSwitchView(frame: parent.bounds)
         strip.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         strip.iconSize = adaptiveIconSize
         strip.isOnRightSide = handle.isOnRightSide
-        // The ribbon rides 30pt above the handle,
-        // clamped so its visible stops always fit on
-        // screen even when the handle is parked near a
-        // corner. The rise is the loupe's trick (Ann
-        // 2026-11-30: the selected icon sat under her
-        // thumb and she could not see it) — one half
-        // of her A+B fix; the other half is the
-        // column's inward rest inside the strip.
-        let halfSpan = (adaptiveIconSize * 0.92) * 2.3
-        strip.centerY = min(max(handle.center.y - 30, parent.safeAreaInsets.top + halfSpan),
-                            parent.bounds.height - parent.safeAreaInsets.bottom - halfSpan)
+        // The fan hangs off the pill itself: its pivot
+        // IS the handle's centre, so the opened fan
+        // reads as the pill blooming, not a separate
+        // strip parked next to it. The centre stop sits
+        // one radius straight in from the pill, plus
+        // its own outward push — and the radius is
+        // three quarters of the pill-to-middle
+        // distance, so the fan sits a quarter closer
+        // to the edge, far past the thumb resting on
+        // the edge.
+        // The pivot's Y is clamped so the fan's visible
+        // stops always fit on screen even when the
+        // handle is parked near a corner.
+        let fanRadius = LCDockQuickSwitchView.fanRadius(pivotX: handle.center.x, width: parent.bounds.width)
+        let fanHalfSpan = fanRadius * sin(LCDockQuickSwitchView.fanMaxAngle)
+            + adaptiveIconSize * LCDockQuickSwitchView.selectedScale / 2
+        strip.pivot = CGPoint(
+            x: handle.center.x,
+            y: min(max(handle.center.y, parent.safeAreaInsets.top + fanHalfSpan),
+                   parent.bounds.height - parent.safeAreaInsets.bottom - fanHalfSpan))
         strip.items = stops.map { LCDockQuickSwitchView.Item(name: $0.name, icon: nil) }
         // Icons: the dock's cache first (a running app
         // has almost always rendered in the dock
@@ -787,74 +751,16 @@ class AppInfoProvider {
         quickSwitchLastRatchetY = 0
     }
 
-    /// One stage veil: a dark material blur whose
-    /// strength lives in an animator's fraction, so
-    /// the pull scrubs the blur itself — the stage
-    /// does not just darken under the ribbon, it goes
-    /// out of focus (Ann 2026-11-30: "the part that
-    /// used to dim — make it frosted glass"; iOS
-    /// blurs the whole stage the same way for
-    /// Spotlight, Control Centre and long-press
-    /// menus). The veil only ever lives for the
-    /// length of a gesture, so the full-screen blur
-    /// costs nothing at rest.
-    private func makeQuickSwitchVeil(in parent: UIView)
-        -> (view: UIVisualEffectView, animator: UIViewPropertyAnimator) {
-        let veil = UIVisualEffectView(effect: nil)
-        veil.frame = parent.bounds
-        veil.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        veil.isUserInteractionEnabled = false
-        parent.addSubview(veil)
-        let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) {
-            veil.effect = UIBlurEffect(style: .systemThinMaterialDark)
-        }
-        animator.pausesOnCompletion = true
-        animator.fractionComplete = 0
-        return (veil, animator)
-    }
-
-    private func updateQuickSwitchPreDim(progress: CGFloat) {
-        guard let handle = hiddenHandle, let parent = handle.superview else { return }
-        if quickSwitchPreDim == nil {
-            let veil = makeQuickSwitchVeil(in: parent)
-            quickSwitchPreDim = veil.view
-            quickSwitchPreDimAnimator = veil.animator
-            parent.bringSubviewToFront(handle)
-        }
-        quickSwitchPreDimAnimator?.fractionComplete = progress
-    }
-
-    private func clearQuickSwitchPreDim() {
-        guard let dim = quickSwitchPreDim else { return }
-        quickSwitchPreDim = nil
-        let animator = quickSwitchPreDimAnimator
-        quickSwitchPreDimAnimator = nil
-        UIView.animate(withDuration: 0.15, animations: {
-            dim.alpha = 0
-        }, completion: { _ in
-            animator?.stopAnimation(true)
-            dim.removeFromSuperview()
-        })
-    }
-
     private func dismissQuickSwitch() {
-        clearQuickSwitchPreDim()
         guard let strip = quickSwitchView else { return }
         quickSwitchView = nil
-        let dim = quickSwitchDim
-        quickSwitchDim = nil
-        let dimAnimator = quickSwitchDimAnimator
-        quickSwitchDimAnimator = nil
         quickSwitchStops = []
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
         UIView.animate(withDuration: 0.18, animations: {
             strip.setReveal(0)
-            dim?.alpha = 0
         }, completion: { _ in
             strip.removeFromSuperview()
-            dimAnimator?.stopAnimation(true)
-            dim?.removeFromSuperview()
         })
     }
 
@@ -867,18 +773,12 @@ class AppInfoProvider {
     private func settleQuickSwitch(inwardVelocity: CGFloat) {
         guard let strip = quickSwitchView else { return }
         quickSwitchView = nil
-        let dim = quickSwitchDim
-        quickSwitchDim = nil
-        let dimAnimator = quickSwitchDimAnimator
-        quickSwitchDimAnimator = nil
         quickSwitchStops = []
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
         let progress = strip.revealProgress
         guard progress > 0.01 else {
             strip.removeFromSuperview()
-            dimAnimator?.stopAnimation(true)
-            dim?.removeFromSuperview()
             return
         }
         // Spring velocity in the animator's units (full
@@ -891,11 +791,8 @@ class AppInfoProvider {
                        initialSpringVelocity: springVelocity,
                        options: [.beginFromCurrentState, .allowUserInteraction], animations: {
             strip.setReveal(0)
-            dim?.alpha = 0
         }, completion: { _ in
             strip.removeFromSuperview()
-            dimAnimator?.stopAnimation(true)
-            dim?.removeFromSuperview()
         })
     }
 
@@ -953,9 +850,9 @@ class AppInfoProvider {
             handle.fadeIn()
         }
         handle.isOnRightSide = isOnRightSide
-        handle.dragVerticalMargin = Constants.dockVerticalMargin
         handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
         handle.sideSwipeEnabled = sideSwipeQuickSwitchEnabled
+        handle.dragVerticalMargin = Constants.dockVerticalMargin
         // The handle is the collapsed dock (Ann 2026-11-25):
         // the collapsed height, only the width is squeezed —
         // and it follows the dock's size when that is resized.
@@ -964,9 +861,8 @@ class AppInfoProvider {
         handle.pillWidth = handleWidth
         // The frame is the body plus the flare space at
         // both ends; the body stays centered on the dock's
-        // mid-height. The clamp is on the BODY (same as the
-        // drag's), so the sync after a snap leaves the
-        // handle exactly where it landed.
+        // mid-height. The clamp is on the BODY, so the
+        // handle lands exactly on the dock's mid-height.
         let flare = LCHiddenDockHandleView.flareLength(forPillWidth: handleWidth)
         let frameHeight = handleHeight + 2 * flare
         let screenBounds = keyWindow?.bounds ?? dockFrame
@@ -978,20 +874,9 @@ class AppInfoProvider {
         handle.setNeedsLayout()
     }
 
-    /// The handle was dropped and snapped to an edge: plant
-    /// the hidden dock at the dropped height on the dropped
-    /// side. updateDockFrame reads the side from the current
-    /// frame, so the frame is first planted on the target
-    /// half; it then normalizes x to that side's hidden
-    /// position and clamps y with the same margins the
-    /// handle dragged within, so the sync that follows
-    /// leaves the handle exactly where its snap landed it.
-    /// The plant must use the PARKED x, never the on-screen
-    /// one: the hosting view stays at alpha 1 while hidden,
-    /// so planting it on-screen flashed the collapsed
-    /// content — a horizontal glass bar — at the handle's
-    /// landing spot for the beat it took updateDockFrame
-    /// to spring it back out (Ann 2026-11-26).
+    /// Plant the hidden dock where a move drag landed:
+    /// only a landed snap reports, so the dock never
+    /// shifts under a drag that is still flying.
     private func moveHiddenDock(centerY: CGFloat, isOnRightSide: Bool) {
         guard isDockHidden, let hostingController else { return }
         let frame = hostingController.view.frame
@@ -2416,15 +2301,6 @@ enum LCBreathingLightColor: String, CaseIterable {
 /// fed from its pan recognizer to the manager.
 enum LCQuickSwitchPhase {
     case began, changed, ended, cancelled
-    /// Before the direction lock: the drag is leaning
-    /// inward but is not a pull yet. The manager answers
-    /// with the pre-pull dim, so the finger is never
-    /// moving over a dead stage.
-    case prePull
-    /// A pre-pull that will never become a pull (the
-    /// drag locked to a move, or ended undecided): the
-    /// pre-dim goes away.
-    case prePullCancel
 }
 
 private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate {
@@ -2451,17 +2327,21 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     /// Side-swipe quick switch (Ann 2026-11-30), fed by
     /// the manager from the Settings switch: on, an
     /// inward drag on the handle is a quick-switch pull
-    /// instead of a move; off, the handle only taps and
-    /// drags, exactly as before the switcher existed.
+    /// and the handle itself never moves — moving is
+    /// done by tapping it to expand the dock, then
+    /// dragging the expanded dock (its own drag snaps
+    /// it back to an edge). Off, the switch is out of
+    /// the way entirely: the handle is the old pill
+    /// again and a drag moves it (see handlePan).
     var sideSwipeEnabled = false
-    /// The handle was dropped and snapped: it rests at this
-    /// center Y, on this side of the screen.
+    /// A move drag's end: the handle's landed centre Y
+    /// and side, for the manager to plant the hidden
+    /// dock there. Only used while side-swipe is off —
+    /// with it on, the handle never moves.
     var onMoveEnd: ((CGFloat, Bool) -> Void)?
-
-    /// The vertical margin the drag is clamped to, mirroring
-    /// the dock's own clamp. The manager feeds it in: this
-    /// view predates the multitask availability boundary and
-    /// cannot read the manager's constants directly.
+    /// How far from the top and bottom safe areas the
+    /// handle may be dragged, fed by the manager (the
+    /// same value the dock itself is clamped to).
     var dragVerticalMargin: CGFloat = 30
 
     var isOnRightSide = true {
@@ -2470,14 +2350,14 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
 
     /// Whether the dock renders in liquid glass, fed by the
     /// manager (this view predates the multitask availability
-    /// boundary — same arrangement as dragVerticalMargin).
+    /// boundary and cannot read the manager's constants directly).
     var useLiquidGlass = false {
         didSet { if useLiquidGlass != oldValue { applyMaterial() } }
     }
 
-    /// True while a drag has the handle off its edge: the
-    /// outline is the plain pill then; the root flares grow
-    /// back as the snap lands it on an edge.
+    /// True while a move drag (side-swipe off) has the
+    /// handle off its edge: the root flares melt back
+    /// into the pill until it lands again.
     private var isFloating = false {
         didSet { if isFloating != oldValue { setNeedsLayout() } }
     }
@@ -2624,38 +2504,6 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         return path
     }
 
-    /// Morph the outline (mask, rim and shadow together)
-    /// between the pill and the docked silhouette.
-    private func animateOutline(toDocked docked: Bool, duration: TimeInterval) {
-        guard bounds.width > 0 else { return }
-        let target = outlinePath(flare: docked ? 1 : 0)
-        let rimTarget = outlinePath(flare: docked ? 1 : 0, closed: false)
-        func morph(_ layer: CALayer, _ keyPath: String, from: CGPath?, to: CGPath, apply: (CGPath) -> Void) {
-            let anim = CABasicAnimation(keyPath: keyPath)
-            anim.fromValue = from
-            anim.toValue = to
-            anim.duration = duration
-            anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            apply(to)
-            layer.add(anim, forKey: "outlineMorph")
-        }
-        morph(shapeMask, "path", from: (shapeMask.presentation() as? CAShapeLayer)?.path ?? shapeMask.path, to: target) { shapeMask.path = $0 }
-        morph(rimLayer, "path", from: (rimLayer.presentation() as? CAShapeLayer)?.path ?? rimLayer.path, to: rimTarget) { rimLayer.path = $0 }
-        morph(layer, "shadowPath", from: layer.presentation()?.shadowPath ?? layer.shadowPath, to: target) { layer.shadowPath = $0 }
-        // The wall segment rides the same morph: its
-        // endpoints follow the flare, and it fades out as
-        // the handle docks (its line becomes the wall)
-        // and in as it leaves the edge.
-        morph(wallRimLayer, "path", from: (wallRimLayer.presentation() as? CAShapeLayer)?.path ?? wallRimLayer.path, to: wallSegmentPath(flare: docked ? 1 : 0)) { wallRimLayer.path = $0 }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = wallRimLayer.presentation()?.opacity ?? wallRimLayer.opacity
-        fade.toValue = docked ? 0 : 1
-        fade.duration = duration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        wallRimLayer.opacity = docked ? 0 : 1
-        wallRimLayer.add(fade, forKey: "outlineMorph")
-    }
-
     /// The grip: two short segments in a column, breathing
     /// together inside this container (Ann 2026-11-25) — the
     /// old orb glyph's two rows, its columns merged by the
@@ -2664,18 +2512,15 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     private let gripTopSegment = UIView()
     private let gripBottomSegment = UIView()
     private var idleTimer: Timer?
+    /// 0 undecided, 2 move, 3 quick-switch pull. The
+    /// move only exists while side-swipe is off; with
+    /// it on, the pan's only job is the pull.
+    private var dragMode: Int = 0
+    /// Where the handle was when this drag started, and
+    /// the travel already spent when a drag changes
+    /// hands mid-flight, so the handle never jumps
+    /// when a move takes over.
     private var dragStartCenter: CGPoint = .zero
-    private var dragMode: Int = 0 // 0 undecided, 2 move, 3 quick-switch pull
-    /// Whether this drag has already told the manager
-    /// it is leaning inward (the pre-pull dim is on
-    /// stage): a drag that then becomes a move, or
-    /// ends undecided, must tell it to take the dim
-    /// back.
-    private var dragPrePullSent = false
-    /// The travel a converted drag (pull turned move)
-    /// had already spent when it changed its mind: the
-    /// move math runs on the travel past this point, so
-    /// the handle does not jump by the spent amount.
     private var dragBase: CGPoint = .zero
 
     override init(frame: CGRect) {
@@ -2707,16 +2552,19 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         clipView.layer.addSublayer(wallRimLayer)
         addSubview(clipView)
 
-        // One pan drives everything the handle does with
-        // a moving finger: a plain drag moves the handle,
-        // and with side-swipe quick switch on (Ann
-        // 2026-11-30), the pan's direction lock can make
-        // the same drag a quick-switch pull instead. The
-        // long-press summon this replaces was hers to
-        // cancel — she found press-and-hold unfluent next
-        // to one unbroken slide. The tap waits for the
-        // pan to fail, which a quick tap does at
-        // touch-up, so taps stay instant.
+        // One pan drives the handle's only moving-finger
+        // job: with side-swipe quick switch on (Ann
+        // 2026-11-30), an inward drag is a quick-switch
+        // pull. A plain drag no longer moves the handle
+        // at all — that gesture was the quick-switch
+        // pull's twin, and telling them apart cost a
+        // direction lock that kept misfiring. Moving is
+        // now tap-to-expand, then drag the expanded
+        // dock. The long-press summon this replaces was
+        // hers to cancel — she found press-and-hold
+        // unfluent next to one unbroken slide. The tap
+        // waits for the pan to fail, which a quick tap
+        // does at touch-up, so taps stay instant.
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
@@ -2744,13 +2592,47 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Morph the outline between docked (root flares
+    /// out) and floating (plain pill), over the same
+    /// time as the move it belongs to, so the roots
+    /// reach the wall exactly when the handle lands.
+    private func animateOutline(toDocked docked: Bool, duration: TimeInterval) {
+        guard bounds.width > 0 else { return }
+        let target = outlinePath(flare: docked ? 1 : 0)
+        let rimTarget = outlinePath(flare: docked ? 1 : 0, closed: false)
+        func morph(_ layer: CALayer, _ keyPath: String, from: CGPath?, to: CGPath, apply: (CGPath) -> Void) {
+            let anim = CABasicAnimation(keyPath: keyPath)
+            anim.fromValue = from
+            anim.toValue = to
+            anim.duration = duration
+            anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            apply(to)
+            layer.add(anim, forKey: "outlineMorph")
+        }
+        morph(shapeMask, "path", from: (shapeMask.presentation() as? CAShapeLayer)?.path ?? shapeMask.path, to: target) { shapeMask.path = $0 }
+        morph(rimLayer, "path", from: (rimLayer.presentation() as? CAShapeLayer)?.path ?? rimLayer.path, to: rimTarget) { rimLayer.path = $0 }
+        morph(layer, "shadowPath", from: layer.presentation()?.shadowPath ?? layer.shadowPath, to: target) { layer.shadowPath = $0 }
+        // The wall segment rides the same morph: its
+        // endpoints follow the flare, and it fades out as
+        // the handle docks (its line becomes the wall)
+        // and in as it leaves the edge.
+        morph(wallRimLayer, "path", from: (wallRimLayer.presentation() as? CAShapeLayer)?.path ?? wallRimLayer.path, to: wallSegmentPath(flare: docked ? 1 : 0)) { wallRimLayer.path = $0 }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = wallRimLayer.presentation()?.opacity ?? wallRimLayer.opacity
+        fade.toValue = docked ? 0 : 1
+        fade.duration = duration
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        wallRimLayer.opacity = docked ? 0 : 1
+        wallRimLayer.add(fade, forKey: "outlineMorph")
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         clipView.frame = bounds
         blurView.frame = bounds
-        // Keep the outline on the current bounds in the
-        // current state; state CHANGES morph it through
-        // animateOutline instead of snapping it here.
+        // Keep the outline on the current bounds; the
+        // handle never leaves its edge, so there is no
+        // morph to run — the outline is just redrawn here.
         shapeMask.frame = bounds
         rimLayer.frame = bounds
         wallRimLayer.frame = bounds
@@ -2849,18 +2731,58 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         UIView.animate(withDuration: 0.15) { self.alpha = 1 }
     }
 
+    /// Pressed feedback: the pill grows 25% the
+    /// instant a finger lands, before any slide, so
+    /// the user can see whether the touch landed on
+    /// the pill at all — 10% was invisible on a pill
+    /// this small. It stays grown while a finger is
+    /// down — through a slide or a move — and
+    /// settles back when the last finger lifts. The
+    /// count keeps a second finger from shrinking it
+    /// mid-hold. The transform is the pill's own: its
+    /// center — what the fan's pivot reads — never
+    /// moves.
+    private var activeTouchCount = 0
+
+    private func press() {
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
+        }
+    }
+
+    private func releasePress() {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.transform = .identity
+        }
+    }
+
+    /// The pill is small and half off the edge, so its
+    /// touch target is bigger than it looks: a finger
+    /// landing just beside it still grabs it. The
+    /// extra 12pt on every side is touch-only — the
+    /// pill itself does not move or grow.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -12, dy: -12).contains(point)
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         brighten()
+        if activeTouchCount == 0 { press() }
+        activeTouchCount += touches.count
         super.touchesBegan(touches, with: event)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         restartIdleTimer()
+        activeTouchCount = max(0, activeTouchCount - touches.count)
+        if activeTouchCount == 0 { releasePress() }
         super.touchesEnded(touches, with: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         restartIdleTimer()
+        activeTouchCount = max(0, activeTouchCount - touches.count)
+        if activeTouchCount == 0 { releasePress() }
         super.touchesCancelled(touches, with: event)
     }
 
@@ -2870,16 +2792,18 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         onExpand?()
     }
 
-    /// The pan (Ann 2026-11-25, later; arbitration added
-    /// 2026-11-30): a move drag follows the finger in
-    /// every direction, inside the same vertical bounds
-    /// the dock itself is clamped to — where it can be
-    /// dragged is exactly where it can land, so the sync
-    /// after the drop never shifts it. On release it
-    /// snaps magnetically to the nearest screen edge, and
-    /// only the landed snap is reported. With side-swipe
-    /// quick switch on, the direction lock can claim the
-    /// drag for the switcher instead (mode 3 above).
+    /// The pan, split by the Settings switch: with
+    /// side-swipe quick switch ON, an inward pull
+    /// summons the quick switcher and the same drag
+    /// then slides through its stops until release —
+    /// the handle never moves, and the pull never
+    /// converts into a move. With the switch OFF,
+    /// the pill is the old pill: any clear drag moves
+    /// it, in every direction, and on release it snaps
+    /// magnetically to the nearest edge. Moving with
+    /// the switch on is tap-to-expand, then drag the
+    /// expanded dock, which already snaps itself back
+    /// to an edge on release.
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         let translation = gesture.translation(in: superview)
         switch gesture.state {
@@ -2887,73 +2811,34 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
             dragStartCenter = center
             dragBase = .zero
             dragMode = 0
-            dragPrePullSent = false
         case .changed:
             if dragMode == 0 {
                 if sideSwipeEnabled {
-                    // The direction lock (Ann 2026-11-30,
-                    // Weizhu's FMBeadPanIntent thresholds,
-                    // which she asked to mirror): the
-                    // drag's first clear direction decides
-                    // what the drag IS — inward starts a
-                    // quick-switch pull, vertical starts a
-                    // move — and it stays that thing. A
-                    // merely diagonal start is neither yet
-                    // and keeps waiting.
+                    // The only lock is the pull's own:
+                    // any clear inward lean summons the
+                    // switcher, and it stays a pull. With
+                    // the switch on there is no move left
+                    // for a vertical drag to be mistaken
+                    // for, so a vertical drag is nothing
+                    // here until the pull locks.
                     let inward = isOnRightSide ? -translation.x : translation.x
-                    let vertical = abs(translation.y)
-                    // Before the lock, an inward lean is
-                    // already answered (the pre-pull
-                    // dim): the finger is never moving
-                    // over a dead stage.
-                    if inward > 0 {
-                        dragPrePullSent = true
-                        onQuickSwitch?(.prePull, translation, .zero)
-                    }
-                    if inward >= 6, inward > vertical {
+                    if inward >= 6 {
                         dragMode = 3
-                        dragPrePullSent = false
                         onQuickSwitch?(.began, translation, .zero)
-                    } else if vertical >= 8, vertical > inward * 1.2 {
-                        if dragPrePullSent {
-                            dragPrePullSent = false
-                            onQuickSwitch?(.prePullCancel, translation, .zero)
-                        }
-                        beginMoveDrag()
                     }
                 } else if hypot(translation.x, translation.y) > 8 {
+                    // Side-swipe off: the pill is the old
+                    // pill — any clear drag moves it, in
+                    // every direction.
                     beginMoveDrag()
                 }
             }
             if dragMode == 3 {
-                let inward = isOnRightSide ? -translation.x : translation.x
-                let vertical = abs(translation.y)
-                // A pull that turns into a big vertical
-                // slide becomes a move after all (Weizhu
-                // converts the same way) — but only while
-                // the pull is still shallow. Weizhu's pull
-                // only opens its drawer; selection there
-                // is a separate gesture, so its conversion
-                // can watch the whole pull. Here the same
-                // drag goes on to slide through the stops,
-                // where long vertical travel is the norm:
-                // past half the summon travel the drag
-                // belongs to the switcher until it ends
-                // (Ann's first device test: conversions
-                // kept cutting her slides off mid-way).
-                // In the shallow window the session is
-                // cancelled and this same drag takes the
-                // handle over from where it stands — the
-                // spent travel becomes the move's base,
-                // so the handle does not jump.
-                if inward < 24, vertical > 38, vertical > inward * 1.4 {
-                    onQuickSwitch?(.cancelled, translation, .zero)
-                    dragBase = translation
-                    dragStartCenter = center
-                    beginMoveDrag()
-                } else {
-                    onQuickSwitch?(.changed, translation, .zero)
-                }
+                // A pull stays a pull for its whole life:
+                // long vertical travel IS the slide through
+                // the stops, and there is no move left to
+                // convert into.
+                onQuickSwitch?(.changed, translation, .zero)
             }
             if dragMode == 2, let superview {
                 let move = CGPoint(x: translation.x - dragBase.x, y: translation.y - dragBase.y)
@@ -2976,11 +2861,6 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                                translation, gesture.velocity(in: superview))
             } else if dragMode == 2 {
                 snapToNearestEdge(gesture)
-            } else if dragPrePullSent {
-                // The drag died still undecided, leaning
-                // inward: the pre-dim goes back.
-                dragPrePullSent = false
-                onQuickSwitch?(.prePullCancel, translation, .zero)
             }
             restartIdleTimer()
         default:
@@ -3026,6 +2906,7 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
             self.onMoveEnd?(self.center.y, toRight)
         }
     }
+
 }
 
 // MARK: - Handle quick switcher ribbon
@@ -3063,10 +2944,52 @@ private final class LCDockQuickSwitchView: UIView {
     /// The dock's icon size, fed by the manager.
     var iconSize: CGFloat = 54
     var isOnRightSide = true
-    /// The centre stop's Y in this view's coordinates,
-    /// fed by the manager (the handle's centre, clamped
-    /// there so the ribbon always fits on screen).
-    var centerY: CGFloat = 0
+    /// The fan's pivot in this view's coordinates: the
+    /// pill's centre, fed by the manager (clamped there
+    /// so the fan's visible stops always fit on screen).
+    var pivot: CGPoint = .zero
+
+    /// Fan geometry: stops sit on a circle centred on
+    /// the pill, one radius out, 20° apart. The centre
+    /// stop is straight in toward the middle of the
+    /// screen; its neighbours swing toward the top and
+    /// bottom edges along the arc. The radius is three
+    /// quarters of the pill-to-middle distance, so the
+    /// fan sits a quarter closer to the edge on any
+    /// width; the centre stop rides further out than
+    /// the arc, on the push below, so its enlarged
+    /// icon clears its neighbours.
+    static func fanRadius(pivotX: CGFloat, width: CGFloat) -> CGFloat {
+        0.75 * abs(pivotX - width / 2)
+    }
+    /// How much bigger the selected (centre) stop is
+    /// than a resting icon: the slide's current pick
+    /// reads as the pick, not just one stop among
+    /// others.
+    static let selectedScale: CGFloat = 1.6
+    static let fanAnglePerStop: CGFloat = 20 * .pi / 180
+    /// An icon's scale at a distance from the centre,
+    /// in stop units: full size at the centre, shrinking
+    /// to a resting size two stops out.
+    static func scale(at d: Double) -> Double {
+        0.55 + 1.05 * exp(-(d * d) / 0.98)
+    }
+    /// How far the centre stop is pushed outward, along
+    /// the fan's centre line, so its enlarged icon clears
+    /// its neighbours: zero when the arc's own spacing
+    /// already leaves room, otherwise exactly the push
+    /// that opens a small gap.
+    static func selectedPush(radius: CGFloat, iconSize: CGFloat) -> CGFloat {
+        let need = (selectedScale + CGFloat(scale(at: 1))) / 2 * iconSize + 6
+        let chord = 2 * radius * sin(fanAnglePerStop / 2)
+        guard need > chord else { return 0 }
+        let a = radius * (1 - cos(fanAnglePerStop))
+        let b = radius * sin(fanAnglePerStop)
+        return sqrt(max(need * need - b * b, 0)) - a
+    }
+    /// Stops past ~±2.4 are faded out entirely, so the
+    /// fan never needs to draw past this angle.
+    static let fanMaxAngle: CGFloat = 2.4 * fanAnglePerStop
 
     /// The glass block's frame — the rect a switched-to
     /// window grows out of, in the same coordinates the
@@ -3187,42 +3110,48 @@ private final class LCDockQuickSwitchView: UIView {
     /// drag reads as one continuous wave, never steps.
     func layoutItems(position newPosition: Double) {
         position = newPosition
-        // The stops sit close enough to overlap: the
-        // magnified centre covers its neighbours'
-        // edges, like a stack of cards (Ann 2026-11-30
-        // — she saw the spacing both ways and picked
-        // the stack). The finger's travel per stop is
+        // The stops sit on a fan around the pill: the
+        // pill's centre is the pivot, each stop one
+        // radius out at 20° per stop, the centre stop
+        // straight in toward the middle of the screen.
+        // The radius is three quarters of the
+        // pill-to-middle distance, so the fan sits a
+        // quarter closer to the edge, and the centre
+        // stop rides further out on its own push, so
+        // its enlarged icon clears its neighbours.
+        // The stops overlap like a stack of cards while
+        // sliding, and the finger's travel per stop is
         // geared separately, in the manager; it is
-        // longer than this pitch on purpose.
-        let pitch = iconSize * 0.92
-        let maxIcon = iconSize * 1.35
-        // The column's resting centre, set so the
-        // centre stop's icon centre lands 88pt off
-        // the edge (this 76 plus the arc's 12pt push
-        // at the centre): a thumb that has pulled the
-        // ribbon out rests some 50pt in, and the
-        // selected icon must sit past it, inside the
-        // screen, not under it (Ann 2026-11-30 — the
-        // other half of her A+B fix; the first half
-        // is the centre's 30pt rise in the manager).
-        let restCenterX = isOnRightSide
-            ? bounds.width - 76
-            : 76
+        // longer than the fan's step on purpose.
+        let fanRadius = Self.fanRadius(pivotX: pivot.x, width: bounds.width)
+        let push = Self.selectedPush(radius: fanRadius, iconSize: iconSize)
+        let maxIcon = iconSize * Self.selectedScale
+        // The fan's apex: the centre stop's slot, one
+        // radius straight in from the pill, plus its
+        // outward push.
+        let apex = CGPoint(
+            x: isOnRightSide ? pivot.x - (fanRadius + push) : pivot.x + (fanRadius + push),
+            y: pivot.y)
         for (index, container) in itemViews.enumerated() {
             let d = Double(index) - newPosition
-            let scale = 0.55 + 0.8 * exp(-(d * d) / 0.98)
+            let scale = Self.scale(at: d)
             // The fade reaches two stops out, faintly:
             // sliding toward a far app is not blind —
             // the next-next stop ghosts through, so
             // the finger knows who is coming (Ann
             // 2026-11-30).
             let alpha = min(max(1.1 - 0.45 * abs(d), 0), 1)
-            let inward = 12 * exp(-(d * d) / 1.62)
+            let angle = CGFloat(d) * Self.fanAnglePerStop
             let size = iconSize * CGFloat(scale)
+            // The push rides on the stop's own radius and
+            // fades to nothing one stop out, so the centre
+            // stop clears its neighbours and the slide
+            // stays smooth.
+            let stopRadius = fanRadius + push * max(0, 1 - CGFloat(abs(d)))
             container.bounds = CGRect(x: 0, y: 0, width: size, height: size)
             container.center = CGPoint(
-                x: isOnRightSide ? restCenterX - CGFloat(inward) : restCenterX + CGFloat(inward),
-                y: centerY + CGFloat(d) * pitch)
+                x: pivot.x + (isOnRightSide ? -stopRadius : stopRadius) * cos(angle),
+                y: pivot.y + stopRadius * sin(angle))
             container.alpha = CGFloat(alpha)
             container.isHidden = alpha <= 0.01
             // Overlapping stops stack by closeness:
@@ -3236,8 +3165,8 @@ private final class LCDockQuickSwitchView: UIView {
             }
         }
         // The lens pads the centre stop: the biggest
-        // icon plus a margin all round, at the arc's
-        // deepest point. Its corner is the icon's own
+        // icon plus a margin all round, at the fan's
+        // apex. Its corner is the icon's own
         // (0.2667 of size, the ratio every icon here
         // is cut with): the lens is the selected
         // icon's outline, scaled up (Ann 2026-11-30 —
@@ -3247,9 +3176,7 @@ private final class LCDockQuickSwitchView: UIView {
         // the size changes.
         let blockSize = maxIcon + 16
         glassBlock.bounds = CGRect(x: 0, y: 0, width: blockSize, height: blockSize)
-        glassBlock.center = CGPoint(
-            x: isOnRightSide ? restCenterX - 12 : restCenterX + 12,
-            y: centerY)
+        glassBlock.center = apex
         let radius = blockSize * 0.2667
         glassBlock.layer.cornerRadius = radius
         glassBlock.layer.cornerCurve = .continuous
@@ -3275,7 +3202,7 @@ private final class LCDockQuickSwitchView: UIView {
                 x: isOnRightSide
                     ? glassBlock.frame.minX - 10 - chipWidth / 2
                     : glassBlock.frame.maxX + 10 + chipWidth / 2,
-                y: centerY)
+                y: pivot.y)
             nameLabel.center = CGPoint(x: chipWidth / 2, y: chipHeight / 2)
         }
     }
