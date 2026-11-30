@@ -521,6 +521,13 @@ class AppInfoProvider {
     private var quickSwitchPosition: Double = 0
     private var quickSwitchPastStart = false
     private var quickSwitchPastEnd = false
+    /// Latched the first time a pull reaches fully
+    /// summoned: after that the session stays
+    /// committed — a small drift back toward the edge
+    /// neither shrinks the ribbon nor voids the
+    /// release. Only pushing the finger all the way
+    /// back to the edge calls the pull off.
+    private var quickSwitchLatched = false
     /// The crown haptics (Ann 2026-11-30): a selection
     /// tick when the highlight steps, and a soft
     /// ratchet generator for the fine teeth in between.
@@ -539,6 +546,12 @@ class AppInfoProvider {
     /// the reveal progress is measured over.
     private var quickSwitchPullTravel: CGFloat { 32 }
 
+    /// How far (pt) the finger slides to step one stop:
+    /// the slide's gearing, shared by the step count
+    /// and the release's flick projection so the two
+    /// can never disagree.
+    private var quickSwitchTravelPerStop: CGFloat { 45 }
+
     private func handleQuickSwitch(phase: LCQuickSwitchPhase, travel: CGPoint, velocity: CGPoint) {
         let onRight = hiddenHandle?.isOnRightSide ?? true
         let inward = onRight ? -travel.x : travel.x
@@ -552,14 +565,24 @@ class AppInfoProvider {
             // finger has already covered).
             updateQuickSwitch(travel: travel, progress: progress)
         case .changed:
+            // Pushed all the way back to the edge after
+            // latching: the one way to call the whole
+            // pull off. Anything short of that only
+            // moves the highlight — the ribbon stays
+            // out and the release still commits.
+            if quickSwitchLatched && inward < 6 {
+                settleQuickSwitch(inwardVelocity: 0)
+                return
+            }
             updateQuickSwitch(travel: travel, progress: progress)
         case .ended:
             guard quickSwitchView != nil else { return }
-            // Released short of fully pulled in: the
+            // Released before the pull ever latched: the
             // pull never committed — the ribbon settles
             // back with the finger's own speed and
-            // nothing switches.
-            guard progress >= 1 else {
+            // nothing switches. A latched pull commits
+            // even if the finger drifted back out.
+            guard progress >= 1 || quickSwitchLatched else {
                 settleQuickSwitch(inwardVelocity: onRight ? -velocity.x : velocity.x)
                 return
             }
@@ -573,7 +596,7 @@ class AppInfoProvider {
             // speed threshold the release is deliberate
             // and the nearest stop rules.
             if abs(velocity.y) > 250 {
-                let momentum = -velocity.y / 60 * 0.18
+                let momentum = -velocity.y / quickSwitchTravelPerStop * 0.18
                 let projected = quickSwitchPosition + min(max(momentum, -2), 2)
                 quickSwitchLastStep = min(max(Int(projected.rounded()), 0),
                                            quickSwitchStops.count - 1)
@@ -602,34 +625,41 @@ class AppInfoProvider {
 
     private func updateQuickSwitch(travel: CGPoint, progress: CGFloat) {
         guard let strip = quickSwitchView else { return }
-        // The reveal follows the finger exactly, so
-        // pulling back out retracts the ribbon the
-        // same way. No stage shade any more: the fan
+        // The latch lives here: the first event that
+        // arrives fully pulled in commits the session
+        // for the rest of the drag.
+        if progress >= 1 { quickSwitchLatched = true }
+        // Before the latch the reveal follows the
+        // finger exactly, so a short pull shows a short
+        // ribbon; once latched the ribbon stays fully
+        // out — a drift back toward the edge only
+        // moves the highlight, it never retracts the
+        // selector. No stage shade any more: the fan
         // is fully transparent over the content.
-        strip.setReveal(progress)
-        // One stop per 60pt of finger travel, counted
+        strip.setReveal(quickSwitchLatched ? 1 : progress)
+        // One stop per 45pt of finger travel, counted
         // on the TOTAL drag: the finger may wander well
         // off the ribbon and the steps keep counting.
-        // The ribbon's own pitch is tighter than 60 —
-        // the gearing is deliberate: the slide must
-        // travel further than the ribbon moves, or it
-        // does not feel like anything.
-        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / 60
+        // That is a touch less than the ribbon's own
+        // pitch, so the fan keeps up with the finger
+        // instead of lagging a step behind it.
+        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / Double(quickSwitchTravelPerStop)
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
         let step = Int(clamped.rounded())
-        // Haptics start only once the pull is fully in
-        // (Ann 2026-11-30: summoning must not vibrate —
-        // a diagonal pull's vertical drift was ticking
-        // teeth, steps and end-stops before the ribbon
-        // was even out). The step is still tracked
-        // silently: it is the release's commit target,
-        // haptic or not. And everything is turned way
-        // down, crown-grade — the Watch's detents are
-        // barely-there ticks, and the old ones were,
-        // her word, too loud.
-        if progress >= 1 {
+        // Haptics start once the pull is fully in — or
+        // latched, so a slide that drifted back keeps
+        // its teeth (Ann 2026-11-30: summoning must
+        // not vibrate — a diagonal pull's vertical
+        // drift was ticking teeth, steps and end-stops
+        // before the ribbon was even out). The step is
+        // still tracked silently: it is the release's
+        // commit target, haptic or not. And everything
+        // is turned way down, crown-grade — the
+        // Watch's detents are barely-there ticks, and
+        // the old ones were, her word, too loud.
+        if progress >= 1 || quickSwitchLatched {
             // The crown's teeth: a faint soft click
             // every ~12pt of slide, like the ratchet
             // under a Digital Crown — the slide itself
@@ -688,6 +718,7 @@ class AppInfoProvider {
         quickSwitchLastStep = start
         quickSwitchPastStart = false
         quickSwitchPastEnd = false
+        quickSwitchLatched = false
 
         let strip = LCDockQuickSwitchView(frame: parent.bounds)
         strip.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -757,6 +788,7 @@ class AppInfoProvider {
         quickSwitchStops = []
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
+        quickSwitchLatched = false
         UIView.animate(withDuration: 0.18, animations: {
             strip.setReveal(0)
         }, completion: { _ in
@@ -776,6 +808,7 @@ class AppInfoProvider {
         quickSwitchStops = []
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
+        quickSwitchLatched = false
         let progress = strip.revealProgress
         guard progress > 0.01 else {
             strip.removeFromSuperview()
