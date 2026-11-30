@@ -526,7 +526,10 @@ class AppInfoProvider {
     /// committed — a small drift back toward the edge
     /// neither shrinks the ribbon nor voids the
     /// release. Only pushing the finger all the way
-    /// back to the edge calls the pull off.
+    /// back to the edge arms the cancel: the ribbon
+    /// fades out with the finger, and the release
+    /// confirms it — pulling back in first calls
+    /// it off.
     private var quickSwitchLatched = false
     /// The crown haptics (Ann 2026-11-30): a selection
     /// tick when the highlight steps, and a soft
@@ -563,20 +566,19 @@ class AppInfoProvider {
             // (Ann 2026-11-30: no jump at the lock — the
             // ribbon picks up from the distance the
             // finger has already covered).
-            updateQuickSwitch(travel: travel, progress: progress)
+            updateQuickSwitch(travel: travel, progress: progress, inward: inward)
         case .changed:
-            // Pushed all the way back to the edge after
-            // latching: the one way to call the whole
-            // pull off. Anything short of that only
-            // moves the highlight — the ribbon stays
-            // out and the release still commits.
-            if quickSwitchLatched && inward < 6 {
-                settleQuickSwitch(inwardVelocity: 0)
-                return
-            }
-            updateQuickSwitch(travel: travel, progress: progress)
+            updateQuickSwitch(travel: travel, progress: progress, inward: inward)
         case .ended:
             guard quickSwitchView != nil else { return }
+            // Released with the finger pushed back to
+            // the edge: the cancel it was previewing is
+            // confirmed — the ribbon settles back and
+            // nothing switches.
+            if quickSwitchLatched && inward < 6 {
+                settleQuickSwitch(inwardVelocity: onRight ? -velocity.x : velocity.x)
+                return
+            }
             // Released before the pull ever latched: the
             // pull never committed — the ribbon settles
             // back with the finger's own speed and
@@ -623,7 +625,7 @@ class AppInfoProvider {
         }
     }
 
-    private func updateQuickSwitch(travel: CGPoint, progress: CGFloat) {
+    private func updateQuickSwitch(travel: CGPoint, progress: CGFloat, inward: CGFloat) {
         guard let strip = quickSwitchView else { return }
         // The latch lives here: the first event that
         // arrives fully pulled in commits the session
@@ -634,9 +636,23 @@ class AppInfoProvider {
         // ribbon; once latched the ribbon stays fully
         // out — a drift back toward the edge only
         // moves the highlight, it never retracts the
-        // selector. No stage shade any more: the fan
-        // is fully transparent over the content.
-        strip.setReveal(quickSwitchLatched ? 1 : progress)
+        // selector. Pushed all the way back to the
+        // edge, the cancel previews instead: the ribbon
+        // retracts and fades with the finger over the
+        // last 6pt to the edge, and only the release
+        // confirms it — pulling back in brings it
+        // straight back. No stage shade any more: the
+        // fan is fully transparent over the content.
+        let cancelArmed = quickSwitchLatched && inward < 6
+        let reveal: CGFloat
+        if cancelArmed {
+            reveal = min(max(inward / 6, 0), 1)
+        } else if quickSwitchLatched {
+            reveal = 1
+        } else {
+            reveal = progress
+        }
+        strip.setReveal(reveal)
         // One stop per 45pt of finger travel, counted
         // on the TOTAL drag: the finger may wander well
         // off the ribbon and the steps keep counting.
@@ -650,16 +666,18 @@ class AppInfoProvider {
         let step = Int(clamped.rounded())
         // Haptics start once the pull is fully in — or
         // latched, so a slide that drifted back keeps
-        // its teeth (Ann 2026-11-30: summoning must
-        // not vibrate — a diagonal pull's vertical
-        // drift was ticking teeth, steps and end-stops
-        // before the ribbon was even out). The step is
-        // still tracked silently: it is the release's
-        // commit target, haptic or not. And everything
-        // is turned way down, crown-grade — the
-        // Watch's detents are barely-there ticks, and
-        // the old ones were, her word, too loud.
-        if progress >= 1 || quickSwitchLatched {
+        // its teeth; they hush while the cancel is
+        // armed and the ribbon is fading out (Ann
+        // 2026-11-30: summoning must not vibrate — a
+        // diagonal pull's vertical drift was ticking
+        // teeth, steps and end-stops before the ribbon
+        // was even out). The step is still tracked
+        // silently: it is the release's commit target,
+        // haptic or not. And everything is turned way
+        // down, crown-grade — the Watch's detents are
+        // barely-there ticks, and the old ones were,
+        // her word, too loud.
+        if (progress >= 1 || quickSwitchLatched) && !cancelArmed {
             // The crown's teeth: a faint soft click
             // every ~12pt of slide, like the ratchet
             // under a Digital Crown — the slide itself
