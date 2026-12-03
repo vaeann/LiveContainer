@@ -59,7 +59,7 @@ final class ShareExtensionViewModel: ObservableObject {
     }
 
     func cancelRequest() {
-        currentContext?.cancelRequest(withError: ShareExtensionError("Cancelled"))
+        currentContext?.cancelRequest(withError: ShareExtensionError("已取消"))
     }
 
     func unlockHiddenApps() async {
@@ -426,7 +426,7 @@ final class ShareExtensionViewModel: ObservableObject {
             let item = ShareLaunchItem(app: app, container: container)
             let launchURLString = try preparePayloadForLaunch()
             guard let launchURL = buildLaunchURL(for: item, launchURLString: launchURLString) else {
-                throw ShareExtensionError("Unable to build launch URL.")
+                throw ShareExtensionError("无法生成启动链接。")
             }
 
             LCShareExtensionLauncher.openURL(fromShareExtension: launchURL)
@@ -457,13 +457,13 @@ final class ShareExtensionViewModel: ObservableObject {
         do {
             try storeBookmark(for: fileURL)
             guard var components = URLComponents(string: "livecontainer://install") else {
-                throw ShareExtensionError("Unable to build install URL.")
+                throw ShareExtensionError("无法生成安装链接。")
             }
             components.queryItems = [
                 URLQueryItem(name: "url", value: fileURL.absoluteString)
             ]
             guard let installURL = components.url else {
-                throw ShareExtensionError("Unable to build install URL.")
+                throw ShareExtensionError("无法生成安装链接。")
             }
 
             LCShareExtensionLauncher.openURL(fromShareExtension: installURL)
@@ -483,7 +483,7 @@ final class ShareExtensionViewModel: ObservableObject {
         case .empty:
             return nil
         case .loading:
-            throw ShareExtensionError("The shared item is still loading.")
+            throw ShareExtensionError("共享内容仍在加载中。")
         case .failed(let message):
             throw ShareExtensionError(message)
         }
@@ -500,7 +500,7 @@ final class ShareExtensionViewModel: ObservableObject {
         sharedDefaults?.set(Date(), forKey: "LCLaunchExtensionLaunchDate")
 
         guard var components = URLComponents(string: "livecontainer://livecontainer-launch") else {
-            throw ShareExtensionError("Unable to build SideStore launch URL.")
+            throw ShareExtensionError("无法生成 SideStore 启动链接。")
         }
         var queryItems = [
             URLQueryItem(name: "bundle-name", value: "builtinSideStore")
@@ -510,7 +510,7 @@ final class ShareExtensionViewModel: ObservableObject {
         }
         components.queryItems = queryItems
         guard let launchURL = components.url else {
-            throw ShareExtensionError("Unable to build SideStore launch URL.")
+            throw ShareExtensionError("无法生成 SideStore 启动链接。")
         }
 
         LCShareExtensionLauncher.openURL(fromShareExtension: launchURL)

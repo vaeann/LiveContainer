@@ -16,9 +16,9 @@ enum SideStoreIntentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .typeNotFound(let name):
-            return "SideStore refresh intent type was not found: \(name)"
+            return "找不到 SideStore 的刷新动作类型：\(name)"
         case .typeIsNotAppIntent(let name):
-            return "SideStore type is not an AppIntent: \(name)"
+            return "SideStore 的类型不是 AppIntent：\(name)"
         }
     }
 }
@@ -183,7 +183,7 @@ struct SideStoreIntentCaller {
         let _ = try await intent.perform()
 
         guard let result = CellularWorkflowSharedFiles.readResultNote(nonce: nonce) else {
-            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "SideStore workflow intent did not return a result."])
+            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "SideStore 的工作流动作没有返回结果。"])
         }
         return result
     }
@@ -231,7 +231,7 @@ struct SideStoreIntentCaller {
             }
 
             guard let result = CellularWorkflowSharedFiles.readResultNote(nonce: nonce) else {
-                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: "SideStore workflow intent did not return a result.")
+                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: "SideStore 的工作流动作没有返回结果。")
                 return
             }
             server.finishCellularWorkflow(withContinuation: result.continuation, cellularEnabled: result.cellularEnabled, finished: result.finished, boolValue: result.boolValue, error: nil)
