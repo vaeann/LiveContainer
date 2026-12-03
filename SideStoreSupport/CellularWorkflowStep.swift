@@ -27,27 +27,27 @@ struct CellularWorkflowForwardResult
 // MARK: - Step 实体（递给快捷指令的纸条，镜像 SS 侧同名实体）
 
 @available(iOS 17.0, *)
-struct CellularRenewalWorkflowStep: AppEntity
+public struct CellularRenewalWorkflowStep: AppEntity
 {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
         return "蜂窝续签步骤"
     }
 
-    static var defaultQuery = CellularRenewalWorkflowStepQuery()
+    public static var defaultQuery = CellularRenewalWorkflowStepQuery()
 
     // 接续标识同时就是实体的 id：快捷指令靠它把同一次会话串起来。
-    var id: String { self.continuation }
+    public var id: String { self.continuation }
 
     @Property(title: "接续标识")
-    var continuation: String
+    public var continuation: String
 
     @Property(title: "开启蜂窝")
-    var cellularEnabled: Bool
+    public var cellularEnabled: Bool
 
     @Property(title: "已结束")
-    var finished: Bool
+    public var finished: Bool
 
-    var displayRepresentation: DisplayRepresentation {
+    public var displayRepresentation: DisplayRepresentation {
         return DisplayRepresentation(title: "蜂窝续签步骤")
     }
 
@@ -65,16 +65,18 @@ struct CellularRenewalWorkflowStep: AppEntity
 }
 
 @available(iOS 17.0, *)
-struct CellularRenewalWorkflowStepQuery: EntityQuery
+public struct CellularRenewalWorkflowStepQuery: EntityQuery
 {
-    func entities(for identifiers: [CellularRenewalWorkflowStep.ID]) async throws -> [CellularRenewalWorkflowStep]
+    public init() {}
+
+    public func entities(for identifiers: [CellularRenewalWorkflowStep.ID]) async throws -> [CellularRenewalWorkflowStep]
     {
         // 宿主进程读不到 guest 的会话存档，纸条只能来自本进程缓存：
         // 每次代理口拿到新纸条都会存一份进来（见 CellularWorkflowStepCache）。
         return identifiers.compactMap { CellularWorkflowStepCache.shared.step(forContinuation: $0) }
     }
 
-    func suggestedEntities() async throws -> [CellularRenewalWorkflowStep]
+    public func suggestedEntities() async throws -> [CellularRenewalWorkflowStep]
     {
         return CellularWorkflowStepCache.shared.allSteps()
     }
