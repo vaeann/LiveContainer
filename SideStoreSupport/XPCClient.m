@@ -23,7 +23,25 @@
 @end
 
 static LiveProcessSideStoreHandler* handler = nil;
-void installSideStoreHooks(void);
+
+static void setupSideStoreLiveProcessClient(void) {
+    handler = [PrivClass(LiveProcessSideStoreHandler) shared];
+    installSideStoreNotificationHooks();
+    handler.connection.exportedInterface = [NSXPCInterface interfaceWithProtocol:@protocol(RefreshClient)];
+    handler.connection.exportedObject = SideStoreClient.shared;
+
+    [[NSNotificationCenter defaultCenter] addObserver:[SideStoreClient class]
+                                             selector:@selector(appDidFinishLaunching:)
+                                                 name:UIApplicationDidFinishLaunchingNotification
+                                               object:nil];
+}
+
+void ensureSideStoreLiveProcessClientSetup(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        setupSideStoreLiveProcessClient();
+    });
+}
 
 @implementation SideStoreClient
 
@@ -39,20 +57,12 @@ void installSideStoreHooks(void);
 
 + (void)load {
     if(!NSUserDefaults.isSideStore) return;
-    
-    installSideStoreHooks();
-    
-    if(!NSUserDefaults.isLiveProcess) return;
-    
-    handler = [PrivClass(LiveProcessSideStoreHandler) shared];
-    installSideStoreNotificationHooks();
-    handler.connection.exportedInterface = [NSXPCInterface interfaceWithProtocol:@protocol(RefreshClient)];
-    handler.connection.exportedObject = SideStoreClient.shared;
 
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(appDidFinishLaunching:)
-                                                 name:UIApplicationDidFinishLaunchingNotification
-                                               object:nil];
+    ensureSideStoreHooksInstalled();
+
+    if(!NSUserDefaults.isLiveProcess) return;
+
+    ensureSideStoreLiveProcessClientSetup();
 }
 
 // Implement the callback method

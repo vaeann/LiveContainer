@@ -306,6 +306,13 @@ void installSideStoreHooks(void) {
 }
 #pragma clang diagnostic pop
 
+void ensureSideStoreHooksInstalled(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        installSideStoreHooks();
+    });
+}
+
 void installSideStoreNotificationHooks(void) {
     swizzle(UNUserNotificationCenter.class,
             @selector(addNotificationRequest:withCompletionHandler:),

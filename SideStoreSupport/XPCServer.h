@@ -44,6 +44,14 @@ NSData* bookmarkForURL(NSURL* url);
 void installSideStoreHooks(void);
 void installSideStoreNotificationHooks(void);
 
+// Idempotent installers. Swizzles must be installed exactly once per
+// process (installing twice would swap the implementations back), so
+// every entry point — SideStoreClient's +load and LCBootstrap's
+// guest-launch path — funnels through these dispatch_once-guarded
+// wrappers and extra calls are no-ops.
+void ensureSideStoreHooksInstalled(void);
+void ensureSideStoreLiveProcessClientSetup(void);
+
 @interface SideStoreClient : NSObject<RefreshClient>
 @property (class, readonly) SideStoreClient* shared;
 - (void) relaunchLC;
