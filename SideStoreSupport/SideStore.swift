@@ -124,11 +124,11 @@ public struct BeginCellularRenewalWorkflowIntent: AppIntent
 
     public init() {}
 
-    public func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
+    public func perform() async throws -> some IntentResult & ReturnsValue<LCCellularRenewalWorkflowStep>
     {
         // SS 侧 Begin 只点火、立刻返回纸条，转发层同样不等管线干完。
         let result = try await performCellularWorkflowIntent(identifier: "BeginCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore34BeginCellularRenewalWorkflowIntentV", continuation: "")
-        let step = CellularRenewalWorkflowStep(result: result)
+        let step = LCCellularRenewalWorkflowStep(result: result)
         CellularWorkflowStepCache.shared.store(step)
         return .result(value: step)
     }
@@ -150,11 +150,11 @@ public struct ContinueCellularRenewalWorkflowIntent: AppIntent
 
     public init() {}
 
-    public func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
+    public func perform() async throws -> some IntentResult & ReturnsValue<LCCellularRenewalWorkflowStep>
     {
         do {
             let result = try await performCellularWorkflowIntent(identifier: "ContinueCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore37ContinueCellularRenewalWorkflowIntentV", continuation: continuation)
-            let step = CellularRenewalWorkflowStep(result: result)
+            let step = LCCellularRenewalWorkflowStep(result: result)
             CellularWorkflowStepCache.shared.store(step)
             return .result(value: step)
         } catch {
@@ -162,9 +162,9 @@ public struct ContinueCellularRenewalWorkflowIntent: AppIntent
             // 指令循环会再来问，guest 迟到的结果也会刷新缓存。
             if isCellularWorkflowTimeout(error) {
                 if let cached = CellularWorkflowStepCache.shared.step(forContinuation: continuation) {
-                    return .result(value: CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cached.cellularEnabled, finished: cached.finished))
+                    return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cached.cellularEnabled, finished: cached.finished))
                 }
-                return .result(value: CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
+                return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
             }
             throw error
         }
@@ -406,7 +406,7 @@ class RefreshHandler: NSObject, RefreshServer {
         // 先更新纸条缓存：就算等待方已经超时离场，迟到的结果也能让
         // 后续的 EntityQuery 与「下一步」超时兜底用上最新状态。
         if #available(iOS 17.0, *), error == nil, !continuation.isEmpty {
-            CellularWorkflowStepCache.shared.store(CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished))
+            CellularWorkflowStepCache.shared.store(LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished))
         }
 
         guard let c = workflowContinuation else {
