@@ -63,12 +63,151 @@ public struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Pr
         try await performIntentRefresh(identifier: "RefreshAllIntent", mangledTypeName: "9SideStore20RefreshAllAppsIntentV", intentProgress: progress)
         return .result(dialog: "All apps have been refreshed.")
     }
-    
+
+}
+
+// MARK: - 蜂窝续签工作流代理口
+//
+// SS 侧四个真口在 SS 仓库实现（CellularRenewalWorkflowIntents.swift），
+// 二合一里快捷指令看不见它们，所以 LC 名下摆四个同名代理口转发：
+// 入场券（continuation）经 XPC 控制通道带进 guest，结果纸条由 guest
+// 侧经共享容器交接后、再经 XPC 回调带回（见 RefreshHandler 的
+// runCellularWorkflow 与 SideStoreClient 的 performCellularWorkflowForReal）。
+// 显示名、参数名与 SS 侧一字不差，Ann 已搭好的指令换到二合一继续可用。
+
+@available(iOS 17.0, *)
+func performCellularWorkflowIntent(identifier: String, mangledTypeName: String, continuation: String) async throws -> CellularWorkflowForwardResult {
+    if UserDefaults.isSideStore() {
+        return try await SideStoreIntentCaller.shared.callCellularWorkflowIntent(identifier: identifier, mangledTypeName: mangledTypeName, continuation: continuation)
+    } else {
+        return try await RefreshHandler.shared.runCellularWorkflow(identifier: identifier, mangledName: mangledTypeName, continuation: continuation)
+    }
+}
+
+/// 转发超时在 RefreshHandler 里以 domain "SideStore" / code 2 报错。
+private func isCellularWorkflowTimeout(_ error: Error) -> Bool {
+    let nsError = error as NSError
+    return nsError.domain == "SideStore" && nsError.code == 2
+}
+
+@available(iOS 17.0, *)
+public struct RequiresCellularRenewalWorkflowIntent: AppIntent
+{
+    public static var title: LocalizedStringResource = "检查续签网络"
+    public static var description = IntentDescription("检查当前是否需要走蜂窝续签：蜂窝续签已启用且当前没有 Wi-Fi 时返回真。")
+    public static var openAppWhenRun = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ReturnsValue<Bool>
+    {
+        do {
+            let result = try await performCellularWorkflowIntent(identifier: "RequiresCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore37RequiresCellularRenewalWorkflowIntentV", continuation: "")
+            return .result(value: result.boolValue)
+        } catch {
+            // 超时说明 guest 联系不上：回「假」让指令走 Wi-Fi 分支，
+            // 不碰蜂窝开关，也不要把指令挂死。
+            if isCellularWorkflowTimeout(error) {
+                return .result(value: false)
+            }
+            throw error
+        }
+    }
+}
+
+@available(iOS 17.0, *)
+public struct BeginCellularRenewalWorkflowIntent: AppIntent
+{
+    public static var title: LocalizedStringResource = "开始蜂窝续签"
+    public static var description = IntentDescription("开始一次蜂窝续签工作流，返回第一张步骤纸条。")
+    public static var openAppWhenRun = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
+    {
+        // SS 侧 Begin 只点火、立刻返回纸条，转发层同样不等管线干完。
+        let result = try await performCellularWorkflowIntent(identifier: "BeginCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore34BeginCellularRenewalWorkflowIntentV", continuation: "")
+        let step = CellularRenewalWorkflowStep(result: result)
+        CellularWorkflowStepCache.shared.store(step)
+        return .result(value: step)
+    }
+}
+
+@available(iOS 17.0, *)
+public struct ContinueCellularRenewalWorkflowIntent: AppIntent
+{
+    public static var title: LocalizedStringResource = "下一步蜂窝续签"
+    public static var description = IntentDescription("把接续标识传回，取下一张步骤纸条：蜂窝该开还是该关、是否已结束。调用它表示你已按上一张纸条设定完蜂窝数据。")
+    public static var openAppWhenRun = false
+
+    @Parameter(title: "接续标识")
+    public var continuation: String
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("下一步蜂窝续签 \(\.$continuation)")
+    }
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
+    {
+        do {
+            let result = try await performCellularWorkflowIntent(identifier: "ContinueCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore37ContinueCellularRenewalWorkflowIntentV", continuation: continuation)
+            let step = CellularRenewalWorkflowStep(result: result)
+            CellularWorkflowStepCache.shared.store(step)
+            return .result(value: step)
+        } catch {
+            // 转发超时：回上一张已知纸条当「还在干」，别把指令挂死；
+            // 指令循环会再来问，guest 迟到的结果也会刷新缓存。
+            if isCellularWorkflowTimeout(error) {
+                if let cached = CellularWorkflowStepCache.shared.step(forContinuation: continuation) {
+                    return .result(value: CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cached.cellularEnabled, finished: cached.finished))
+                }
+                return .result(value: CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
+            }
+            throw error
+        }
+    }
+}
+
+@available(iOS 17.0, *)
+public struct FinishCellularRenewalWorkflowIntent: AppIntent
+{
+    public static var title: LocalizedStringResource = "结束蜂窝续签"
+    public static var description = IntentDescription("结束一次蜂窝续签工作流并清理会话。无论成功失败，快捷指令都应先无条件打开蜂窝数据再调用它。")
+    public static var openAppWhenRun = false
+
+    @Parameter(title: "接续标识")
+    public var continuation: String
+
+    public static var parameterSummary: some ParameterSummary {
+        Summary("结束蜂窝续签 \(\.$continuation)")
+    }
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ReturnsValue<Bool>
+    {
+        do {
+            let result = try await performCellularWorkflowIntent(identifier: "FinishCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore35FinishCellularRenewalWorkflowIntentV", continuation: continuation)
+            return .result(value: result.boolValue)
+        } catch {
+            // 超时按「未确认结束」回 false：会话在 SS 侧保留，
+            // 指令侧的无条件开蜂窝收尾照常执行，数据不会被忘在关着。
+            if isCellularWorkflowTimeout(error) {
+                return .result(value: false)
+            }
+            throw error
+        }
+    }
 }
 
 
 class RefreshHandler: NSObject, RefreshServer {
     var c: UnsafeContinuation<(), any Error>? = nil
+    var workflowContinuation: UnsafeContinuation<CellularWorkflowForwardResult, any Error>? = nil
+    var workflowNonce: String? = nil
     var launchContinuation: UnsafeContinuation<(), any Error>? = nil
     var progress: Progress? = nil
     var listener: NSXPCListener? = nil
@@ -160,6 +299,129 @@ class RefreshHandler: NSObject, RefreshServer {
         
     }
     
+    // MARK: 蜂窝续签工作流转发
+    //
+    // 与 startRefresh 平行的一条路：确保 guest 在运行后，经 XPC 把
+    // 入场券带给 guest 侧跑对应的真口，等 finishCellularWorkflow 回调
+    // 带回纸条字段。单次往返上限 120 秒（SS 侧「下一步」自己的轮询
+    // 上限是 25 秒，120 秒留足了 Link 执行与进程调度的余量，又远低于
+    // startRefresh 的 300 秒拉起上限）；超时以 code 2 报错，代理口
+    // 按各自语义兜底（下一步回旧纸条、结束回 false、检查回 false），
+    // 绝不把快捷指令挂死。迟到的回调仍会刷新纸条缓存。
+    func runCellularWorkflow(identifier: String, mangledName: String, continuation: String) async throws -> CellularWorkflowForwardResult {
+        if sideStorePid <= 0 || getpgid(sideStorePid) <= 0, let c = workflowContinuation {
+            c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Built-in SideStore quit unexpectedly"]))
+            self.workflowContinuation = nil
+            self.workflowNonce = nil
+        }
+
+        if workflowContinuation != nil {
+            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Another cellular workflow task is in progress."])
+        }
+
+        if listener == nil {
+            guard let listener = startAnonymousListener(self) else {
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to start XPC listener."])
+            }
+            self.listener = listener
+        }
+        guard let listener = self.listener else {
+            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to start XPC listener."])
+        }
+
+        // launch SideStore if it's not running (same shape as startRefresh)
+        if (sideStorePid <= 0 || getpgid(sideStorePid) <= 0) && launchContinuation == nil {
+            let lcHome = String(cString:getenv("LC_HOME_PATH"))
+            let sideStoreHomeURL = URL(fileURLWithPath: lcHome).appendingPathComponent("Documents/SideStore")
+            let bookmarkData = bookmarkForURL(sideStoreHomeURL)!
+
+            // start LiveProcess
+            let extensionItem = NSExtensionItem()
+            extensionItem.userInfo = [
+                "selected": "builtinSideStore",
+                "bookmarks": [bookmarkData],
+                "endpoint": listener.endpoint
+            ]
+
+            guard let liveProcessURL = UserDefaults.lcMainBundle().builtInPlugInsURL?.appendingPathComponent("LiveProcess.appex"),
+                  let liveProcessBundle = Bundle(url: liveProcessURL)
+            else {
+                NSLog("Unable to locate LiveProcess bundle")
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unable to locate LiveProcess bundle. To use the Refresh All Apps shortcut, reinstall LiveContainer+SideStore with LiveProcess installed. If you use SideStore, choose \"Keep App Extensions (Use Main Profile)\". If you use PlumeImpactor, choose \"Only Register Main Bundle\". For other sideloaders, select keep all extensions, i.e. DO NOT Remove any extension."])
+            }
+
+            var ext : NSExtension?
+            do {
+                ext = try NSExtension(identifier: liveProcessBundle.bundleIdentifier)
+            } catch {
+                NSLog("Failed to start extension \(error)")
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to start extension \(error). To use the Refresh All Apps shortcut, reinstall LiveContainer+SideStore with LiveProcess installed. If you use SideStore, choose \"Keep App Extensions (Use Main Profile)\". If you use Impactor, choose \"Only Register Main Bundle\". For other sideloaders, select keep all extensions, i.e. DO NOT Remove any extension."])
+            }
+            guard let ext else {
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to start extension."])
+            }
+            self.ext = ext
+
+            ext.setRequestInterruptionBlock { uuid in
+                self.c?.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Built-in SideStore quit unexpectedly"]))
+                self.c = nil
+                self.workflowContinuation?.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Built-in SideStore quit unexpectedly"]))
+                self.workflowContinuation = nil
+                self.workflowNonce = nil
+                self.sideStorePid = 0
+                self.launchContinuation = nil
+            }
+
+            let uuid = await ext.beginRequest(withInputItems: [extensionItem])
+            sideStorePid = ext.pid(forRequestIdentifier: uuid)
+
+            try await withUnsafeThrowingContinuation { c in
+                self.launchContinuation = c
+                DispatchQueue.main.asyncAfter(deadline: .now() + 300) {
+                    if let c = self.launchContinuation {
+                        c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "Built-in SideStore failed to start in reasonable time"]))
+                        self.launchContinuation = nil
+                        ext._kill(9)
+                    }
+                }
+            }
+        }
+
+        let nonce = UUID().uuidString
+        return try await withUnsafeThrowingContinuation { c in
+            self.workflowContinuation = c
+            self.workflowNonce = nonce
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
+                if self.workflowNonce == nonce, let c = self.workflowContinuation {
+                    c.resume(throwing: NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "Cellular workflow intent timed out"]))
+                    self.workflowContinuation = nil
+                    self.workflowNonce = nil
+                }
+            }
+            self.client?.runCellularWorkflowIntent(withIdentifier: identifier, mangledTypeName: mangledName, continuation: continuation, nonce: nonce)
+        }
+    }
+
+    func finishCellularWorkflow(withContinuation continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool, error: String?) {
+        // 先更新纸条缓存：就算等待方已经超时离场，迟到的结果也能让
+        // 后续的 EntityQuery 与「下一步」超时兜底用上最新状态。
+        if #available(iOS 17.0, *), error == nil, !continuation.isEmpty {
+            CellularWorkflowStepCache.shared.store(CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished))
+        }
+
+        guard let c = workflowContinuation else {
+            return
+        }
+        workflowContinuation = nil
+        workflowNonce = nil
+
+        if let error {
+            c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
+        } else {
+            c.resume(returning: CellularWorkflowForwardResult(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished, boolValue: boolValue))
+        }
+    }
+
     func updateProgress(_ value: Double) {
         progress?.completedUnitCount = Int64(value*100)
     }

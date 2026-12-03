@@ -14,6 +14,11 @@
 - (void)performRefreshForRealWithIdentifier:(NSString*)identifier
                             mangledTypeName:(NSString*)mangledTypeName
                                      server:(id <RefreshServer> _Nonnull)server;
+- (void)performCellularWorkflowForRealWithIdentifier:(NSString*)identifier
+                                     mangledTypeName:(NSString*)mangledTypeName
+                                        continuation:(NSString*)continuation
+                                               nonce:(NSString*)nonce
+                                              server:(id <RefreshServer> _Nonnull)server;
 
 @end
 
@@ -65,6 +70,13 @@ void installSideStoreHooks(void);
         return;
     }
     [self performRefreshForRealWithIdentifier:identifier mangledTypeName:mangledTypeName server:handler.server];
+}
+
+- (void)runCellularWorkflowIntentWithIdentifier:(NSString*)identifier mangledTypeName:(NSString *)mangledTypeName continuation:(NSString*)continuation nonce:(NSString*)nonce {
+    if(!handler) {
+        return;
+    }
+    [self performCellularWorkflowForRealWithIdentifier:identifier mangledTypeName:mangledTypeName continuation:continuation nonce:nonce server:handler.server];
 }
 
 @end
