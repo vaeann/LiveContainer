@@ -162,9 +162,18 @@ def update_json_file_nightly(repo_url, json_file, nightly_release):
 
     with open("LiveContainer/Info.plist", 'rb') as infile:
         info_plist = plistlib.load(infile)
-    full_version = info_plist["CFBundleVersion"]
+    base_version = info_plist["CFBundleShortVersionString"]
     tag = nightly_release["tag_name"]
-    version = re.search(r"(\d+\.\d+\.\d+)", full_version).group(1)
+    # build_github.sh stamps the packaged app's CFBundleVersion
+    # as CFBundleShortVersionString + "." + GITHUB_RUN_NUMBER;
+    # the source plist only ever carries the three-segment base,
+    # so compose the full version exactly the same way (same
+    # pattern as regenerate_ss_lc_feed below). Writing only the
+    # base made this feed's version permanently LOWER than the
+    # version installed on device, so standalone LiveContainer
+    # never reported an update from its own source.
+    run_number = os.environ.get("GITHUB_RUN_NUMBER")
+    version = f"{base_version}.{run_number}" if run_number else base_version
     version_date = nightly_release["published_at"]
     date_obj = datetime.strptime(version_date, "%Y-%m-%dT%H:%M:%SZ")
 
