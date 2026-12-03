@@ -101,18 +101,6 @@
               "size": 0
             }
           ]
-        },
-        {
-          "track": "stable",
-          "releases": [
-            {
-              "version": "3.8.14.319",
-              "date": "2026-12-01T15:03:26Z",
-              "localizedDescription": "构建自提交 [9672140](https://github.com/vaeann/LiveContainer/commit/9672140)：Trigger rebuild: embed the new SideStore build (aa1ef68a) in the combo",
-              "downloadURL": "https://github.com/vaeann/LiveContainer/releases/download/v3.8.14.319/LiveContainer+SideStore.ipa",
-              "size": 24608169
-            }
-          ]
         }
       ]
     }
