@@ -66,6 +66,15 @@ mv ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore.dylib
 ldid -S"" ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore
 cp ./.github/sidelc/LCAppInfo.plist ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/
 
+# Strip the cellular-workflow intents from the bundled SideStore's
+# own AppIntents metadata BEFORE it is copied anywhere: the combined
+# app registers the same four intents through its host proxies, and
+# with both registrations present Shortcuts resolves to the
+# framework's copies, which are not performable until SideStore has
+# been opened once (LNPerformActionErrorCodeActionNotFound on a cold
+# run). See .github/strip_ss_workflow_intents.py for the full story.
+python3 ./.github/strip_ss_workflow_intents.py ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/Metadata.appintents/extract.actionsdata
+
 # copy intents
 cp ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/Intents.intentdefinition ./Payload/LiveContainer.app/
 cp ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/ViewApp.intentdefinition ./Payload/LiveContainer.app/
