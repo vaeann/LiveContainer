@@ -143,7 +143,7 @@ def update_json_file_release(repo_url, json_file, latest_release):
         print(f"Error writing to JSON file: {e}")
         raise
 
-def update_json_file_nightly(json_file, nightly_release):
+def update_json_file_nightly(repo_url, json_file, nightly_release):
     if isinstance(nightly_release, list) and nightly_release:
         nightly_release = next((item for item in nightly_release if item["tag_name"] == "nightly"), None)
     else:
@@ -173,10 +173,10 @@ def update_json_file_nightly(json_file, nightly_release):
     commit_msg = os.environ.get("commit_msg", "").strip()
 
     description = f"""\
-Nightly build from [{commit_sha}](https://github.com/LiveContainer/LiveContainer/commit/{commit_sha}):\
+构建自提交 [{commit_sha}](https://github.com/{repo_url}/commit/{commit_sha}):\
  {commit_msg}
 
-This is a nightly release [created automatically with GitHub Actions workflow]({nightly_link}).
+每夜构建，由 GitHub Actions 工作流自动生成（[构建记录]({nightly_link})）。
 """
     description = prepare_description(description)
 
@@ -216,11 +216,42 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
         "headline": commit_msg
     })
 
+    # Only the nightly channel describes this build. The stable
+    # channel changes solely on an explicit promotion, so carry
+    # the non-nightly channels over from the currently published
+    # feed (at this point in the workflow the nightly release
+    # still holds the previous build's feed); the committed
+    # template is the fallback if that fetch fails. Same pattern
+    # as regenerate_ss_lc_feed and generate_vaeann_feed.py. The
+    # template's stable entry is an unseeded placeholder
+    # (version 0.0.0 / rolling nightly URL) until a permanent
+    # per-version release exists, and preserved_channels drops
+    # such placeholders, so no fake stable ever ships.
+    previous_app = None
+    try:
+        headers = {"Accept": "application/vnd.github+json"}
+        token = os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        response = requests.get(
+            f"https://github.com/{repo_url}/releases/download/nightly/apps_nightly.json",
+            headers=headers,
+            timeout=30,
+        )
+        response.raise_for_status()
+        previous_app = response.json()["apps"][0]
+    except Exception as e:
+        print(f"Previous nightly feed unavailable ({e}); using template channels.")
+    nightly_channel = {"track": "nightly", "releases": [dict(version_entry)]}
+    app["releaseChannels"] = [nightly_channel] + preserved_channels(
+        previous_app, app
+    )
+
     data["news"] = []
 
     try:
         with open(json_file, "w") as file:
-            json.dump(data, file, indent=2)
+            json.dump(data, file, indent=2, ensure_ascii=False)
         print("JSON file updated successfully.")
     except IOError as e:
         print(f"Error writing to JSON file: {e}")
@@ -490,7 +521,7 @@ def main():
         fetched_data_latest = fetch_latest_release(repo_url, is_nightly)
         if is_nightly:
             json_file = "./.github/apps_nightly.json"
-            update_json_file_nightly(json_file, fetched_data_latest)
+            update_json_file_nightly(repo_url, json_file, fetched_data_latest)
             # apps_ss_lc.json is intentionally NOT touched here:
             # it is regenerated after the nightly release step
             # (SS_LC_ONLY=1) so it describes the current build.
