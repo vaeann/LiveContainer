@@ -157,15 +157,18 @@ struct ContinueCellularRenewalWorkflowIntent: AppIntent
             storeCellularWorkflowStep(continuation: step.continuation, cellularEnabled: step.cellularEnabled, finished: step.finished)
             return .result(value: step)
         } catch {
-            // 转发超时：回上一张已知纸条当「还在干」，别把指令挂死；
-            // 指令循环会再来问，guest 迟到的结果也会刷新缓存。
-            if isCellularWorkflowTimeout(error) {
-                if let cached = cachedCellularWorkflowStep(forContinuation: continuation) {
-                    return .result(value: LCCellularRenewalWorkflowStep(result: cached))
-                }
-                return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
+            // 任何转发错误都降级，绝不抛给快捷指令：指令没有「出错
+            // 继续」，循环中途一抛错，后面的恢复段（无条件开数据 +
+            // 再 Finish 一次）整段不跑，数据可能留关着（全线核查清
+            // 单一·1）。此前只对超时（code 2）回退，像转发单槽被占
+            // （code 1）这类错误照样打断指令。降级口径与原超时回退
+            // 相同：有缓存纸条回缓存当「还在干」，没有回「蜂窝开、
+            // 未结束」的保底纸条，让指令循环继续转；错误原因留日志。
+            NSLog("[CellularWorkflow] Continue forwarding failed (%@), degrading to cached/default step", error.localizedDescription)
+            if let cached = cachedCellularWorkflowStep(forContinuation: continuation) {
+                return .result(value: LCCellularRenewalWorkflowStep(result: cached))
             }
-            throw error
+            return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
         }
     }
 }
@@ -190,12 +193,12 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
             let result = try await performCellularWorkflowIntent(identifier: "FinishCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore35FinishCellularRenewalWorkflowIntentV", continuation: continuation)
             return .result(value: result.boolValue)
         } catch {
-            // 超时按「未确认结束」回 false：会话在 SS 侧保留，
-            // 指令侧的无条件开蜂窝收尾照常执行，数据不会被忘在关着。
-            if isCellularWorkflowTimeout(error) {
-                return .result(value: false)
-            }
-            throw error
+            // 与 Continue 同口径：任何转发错误都回 false、绝不抛错
+            // 打断指令。回 false 表示「未确认结束」：会话在 SS 侧
+            // 保留，指令侧的无条件开蜂窝收尾照常执行，数据不会被
+            // 忘在关着；错误原因留日志。
+            NSLog("[CellularWorkflow] Finish forwarding failed (%@), reporting false", error.localizedDescription)
+            return .result(value: false)
         }
     }
 }
