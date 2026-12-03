@@ -2,96 +2,82 @@
 //  CellularWorkflowStep.swift
 //  SideStoreSupport
 //
-//  蜂窝续签工作流的 LC 侧镜像类型。
+//  蜂窝续签工作流的 LC 侧「存储层」：转发结果 + 本侧纸条存档。
 //
-//  快捷指令只能看见 LC（宿主）名下的动作，内嵌 SS 的四个工作流口
-//  （检查续签网络 / 开始 / 下一步 / 结束蜂窝续签）在 SS 仓库里实现，
-//  LC 侧在 SideStore.swift 里摆四个同名代理口转发。本文件是纸条
-//  （Step 实体）的镜像。
+//  纸条实体（LCCellularRenewalWorkflowStep）、它的查询与四个代理口
+//  的声明已经搬到主应用 target 的
+//  LiveContainer/CellularWorkflowIntents.swift（2026-12-03 搬家）：
+//  326 包实测，实体只住框架时，主应用的 extract.actionsdata 里它
+//  出现 0 次——快捷指令的花名册登记不到，编辑器里点「步骤」没有
+//  「接续标识」可选，运行时取属性回落成显示名「蜂窝续签步骤」。
+//  实体必须由主应用二进制自己声明（SS 独立版就是把实体摆在应用
+//  本体里，从没出过这事）。搬家后本文件只留两样：
+//  - CellularWorkflowForwardResult：一次转发调用带回的结果；
+//  - 纸条存档：实体住在主应用、存档住框架，两边靠下面三个存取
+//    函数对接（存档要用的 LCSharedUtils 只在框架的桥接头里可见，
+//    而且存盘位置与格式保持原样，老存档文件继续可读）。
 //
 //  与 SS 侧 CellularRenewalWorkflowStep 的对应关系（2026-12-03 修订）：
 //  - 必须一字不差的：实体的显示名（蜂窝续签步骤）、三个属性的名字与
 //    中文标题（continuation/接续标识、cellularEnabled/开启蜂窝、
 //    finished/已结束）。快捷指令里对纸条字段的引用靠属性名对上。
 //  - 必须不同的：Swift 类型名。二合一包里同时住着 SS 宾客侧的
-//    CellularRenewalWorkflowStep（模块 SideStore）与本镜像（模块
-//    SideStoreSupport），同名类型在应用级 AppIntents 元数据里按
-//    简单名合并，名字被宾客侧那套抢注——快捷指令解析纸条属性时
-//    找的是宾客侧的实体与查询，取不到接续标识，只能拿实体的显示名
-//    「蜂窝续签步骤」当字符串顶替（325 真机日志实锤）。所以本镜像
-//    改名 LCCellularRenewalWorkflowStep，类型身份唯一，解析必然
-//    落到本文件的查询上。SS 侧改字段时这边仍须同步改字段。
+//    CellularRenewalWorkflowStep（模块 SideStore）与本镜像，326 前
+//    同名时应用级元数据按简单名合并、名字被宾客侧抢注（325 真机
+//    日志实锤）。本镜像改名 LCCellularRenewalWorkflowStep 且搬进主
+//    应用后，类型身份唯一、登记落点明确。SS 侧改字段时实体那边
+//    仍须同步改字段。
 //
 
 import Foundation
-import AppIntents
 
 /// 一次转发调用带回来的结果：纸条三字段 + Bool 口（检查/结束）的返回值。
-struct CellularWorkflowForwardResult
+public struct CellularWorkflowForwardResult
 {
-    var continuation: String
-    var cellularEnabled: Bool
-    var finished: Bool
-    var boolValue: Bool
-}
-
-// MARK: - Step 实体（递给快捷指令的纸条，镜像 SS 侧同名实体）
-
-@available(iOS 17.0, *)
-public struct LCCellularRenewalWorkflowStep: AppEntity
-{
-    public static var typeDisplayRepresentation: TypeDisplayRepresentation {
-        return "蜂窝续签步骤"
-    }
-
-    public static var defaultQuery = LCCellularRenewalWorkflowStepQuery()
-
-    // 接续标识同时就是实体的 id：快捷指令靠它把同一次会话串起来。
-    public var id: String { self.continuation }
-
-    @Property(title: "接续标识")
     public var continuation: String
-
-    @Property(title: "开启蜂窝")
     public var cellularEnabled: Bool
-
-    @Property(title: "已结束")
     public var finished: Bool
+    public var boolValue: Bool
 
-    public var displayRepresentation: DisplayRepresentation {
-        return DisplayRepresentation(title: "蜂窝续签步骤")
-    }
-
-    init(continuation: String, cellularEnabled: Bool, finished: Bool)
+    public init(continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool)
     {
         self.continuation = continuation
         self.cellularEnabled = cellularEnabled
         self.finished = finished
-    }
-
-    init(result: CellularWorkflowForwardResult)
-    {
-        self.init(continuation: result.continuation, cellularEnabled: result.cellularEnabled, finished: result.finished)
+        self.boolValue = boolValue
     }
 }
 
+// MARK: - 本侧纸条存档的对外存取（主应用 target 的实体查询与代理口用）
+
+/// 存一张纸条（代理口每次拿到新纸条都会存一份，RefreshHandler 收到
+/// guest 迟到的结果回调时也会存）。
 @available(iOS 17.0, *)
-public struct LCCellularRenewalWorkflowStepQuery: EntityQuery
+public func storeCellularWorkflowStep(continuation: String, cellularEnabled: Bool, finished: Bool)
 {
-    public init() {}
+    CellularWorkflowStepCache.shared.store(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished)
+}
 
-    public func entities(for identifiers: [LCCellularRenewalWorkflowStep.ID]) async throws -> [LCCellularRenewalWorkflowStep]
-    {
-        // 宿主进程读不到 guest 的会话存档，纸条只能来自本侧的纸条存档：
-        // 每次代理口拿到新纸条都会存一份进来（见 CellularWorkflowStepCache，
-        // 内存 + 落盘两级，落盘保证换个进程来查也查得到——与 SS 侧查询
-        // 背后有落盘会话存档是同一个道理）。
-        return identifiers.compactMap { CellularWorkflowStepCache.shared.step(forContinuation: $0) }
-    }
+/// 按接续标识取回存档的纸条（boolValue 恒为 false，存档不记这一位）。
+@available(iOS 17.0, *)
+public func cachedCellularWorkflowStep(forContinuation continuation: String) -> CellularWorkflowForwardResult?
+{
+    guard let record = CellularWorkflowStepCache.shared.step(forContinuation: continuation) else { return nil }
+    return CellularWorkflowForwardResult(continuation: continuation,
+                                         cellularEnabled: record.cellularEnabled,
+                                         finished: record.finished,
+                                         boolValue: false)
+}
 
-    public func suggestedEntities() async throws -> [LCCellularRenewalWorkflowStep]
-    {
-        return CellularWorkflowStepCache.shared.allSteps()
+/// 取回全部存档纸条（供实体查询的 suggestedEntities）。
+@available(iOS 17.0, *)
+public func allCachedCellularWorkflowSteps() -> [CellularWorkflowForwardResult]
+{
+    return CellularWorkflowStepCache.shared.allSteps().map {
+        CellularWorkflowForwardResult(continuation: $0.continuation,
+                                      cellularEnabled: $0.cellularEnabled,
+                                      finished: $0.finished,
+                                      boolValue: false)
     }
 }
 
@@ -112,14 +98,21 @@ final class CellularWorkflowStepCache: @unchecked Sendable
 {
     static let shared = CellularWorkflowStepCache()
 
-    private struct StoredStep: Codable
+    struct StoredStep: Codable
     {
         var cellularEnabled: Bool
         var finished: Bool
     }
 
+    struct StepRecord
+    {
+        var continuation: String
+        var cellularEnabled: Bool
+        var finished: Bool
+    }
+
     private let lock = NSLock()
-    private var stepsByContinuation: [String: LCCellularRenewalWorkflowStep] = [:]
+    private var stepsByContinuation: [String: StoredStep] = [:]
     private var didLoadFromDisk = false
 
     private init() {}
@@ -149,9 +142,7 @@ final class CellularWorkflowStepCache: @unchecked Sendable
 
         for (continuation, record) in stored where self.stepsByContinuation[continuation] == nil
         {
-            self.stepsByContinuation[continuation] = LCCellularRenewalWorkflowStep(continuation: continuation,
-                                                                                    cellularEnabled: record.cellularEnabled,
-                                                                                    finished: record.finished)
+            self.stepsByContinuation[continuation] = record
         }
     }
 
@@ -161,8 +152,7 @@ final class CellularWorkflowStepCache: @unchecked Sendable
     {
         guard let url = self.storageFileURL else { return }
 
-        let stored = self.stepsByContinuation.mapValues { StoredStep(cellularEnabled: $0.cellularEnabled, finished: $0.finished) }
-        if let data = try? JSONEncoder().encode(stored)
+        if let data = try? JSONEncoder().encode(self.stepsByContinuation)
         {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic])
@@ -171,28 +161,29 @@ final class CellularWorkflowStepCache: @unchecked Sendable
 
     // MARK: 存取
 
-    func store(_ step: LCCellularRenewalWorkflowStep)
+    func store(continuation: String, cellularEnabled: Bool, finished: Bool)
     {
         self.lock.withLock {
             self.loadFromDiskIfNeededLocked()
-            self.stepsByContinuation[step.continuation] = step
+            self.stepsByContinuation[continuation] = StoredStep(cellularEnabled: cellularEnabled, finished: finished)
             self.persistLocked()
         }
     }
 
-    func step(forContinuation continuation: String) -> LCCellularRenewalWorkflowStep?
+    func step(forContinuation continuation: String) -> StepRecord?
     {
         return self.lock.withLock {
             self.loadFromDiskIfNeededLocked()
-            return self.stepsByContinuation[continuation]
+            guard let record = self.stepsByContinuation[continuation] else { return nil }
+            return StepRecord(continuation: continuation, cellularEnabled: record.cellularEnabled, finished: record.finished)
         }
     }
 
-    func allSteps() -> [LCCellularRenewalWorkflowStep]
+    func allSteps() -> [StepRecord]
     {
         return self.lock.withLock {
             self.loadFromDiskIfNeededLocked()
-            return Array(self.stepsByContinuation.values)
+            return self.stepsByContinuation.map { StepRecord(continuation: $0.key, cellularEnabled: $0.value.cellularEnabled, finished: $0.value.finished) }
         }
     }
 }

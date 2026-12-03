@@ -74,132 +74,17 @@ public struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Pr
 // 侧经共享容器交接后、再经 XPC 回调带回（见 RefreshHandler 的
 // runCellularWorkflow 与 SideStoreClient 的 performCellularWorkflowForReal）。
 // 显示名、参数名与 SS 侧一字不差，Ann 已搭好的指令换到二合一继续可用。
+// 四个代理口与纸条实体的声明在主应用 target 的
+// LiveContainer/CellularWorkflowIntents.swift：实体必须由主应用
+// 二进制自己声明，主应用的 AppIntents 花名册才登记得到（326 教训，
+// 见该文件头）。本文件只留转发入口与 RefreshHandler。
 
 @available(iOS 17.0, *)
-func performCellularWorkflowIntent(identifier: String, mangledTypeName: String, continuation: String) async throws -> CellularWorkflowForwardResult {
+public func performCellularWorkflowIntent(identifier: String, mangledTypeName: String, continuation: String) async throws -> CellularWorkflowForwardResult {
     if UserDefaults.isSideStore() {
         return try await SideStoreIntentCaller.shared.callCellularWorkflowIntent(identifier: identifier, mangledTypeName: mangledTypeName, continuation: continuation)
     } else {
         return try await RefreshHandler.shared.runCellularWorkflow(identifier: identifier, mangledName: mangledTypeName, continuation: continuation)
-    }
-}
-
-/// 转发超时在 RefreshHandler 里以 domain "SideStore" / code 2 报错。
-private func isCellularWorkflowTimeout(_ error: Error) -> Bool {
-    let nsError = error as NSError
-    return nsError.domain == "SideStore" && nsError.code == 2
-}
-
-@available(iOS 17.0, *)
-public struct RequiresCellularRenewalWorkflowIntent: AppIntent
-{
-    public static var title: LocalizedStringResource = "检查续签网络"
-    public static var description = IntentDescription("检查当前是否需要走蜂窝续签：蜂窝续签已启用且当前没有 Wi-Fi 时返回真。")
-    public static var openAppWhenRun = false
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<Bool>
-    {
-        do {
-            let result = try await performCellularWorkflowIntent(identifier: "RequiresCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore37RequiresCellularRenewalWorkflowIntentV", continuation: "")
-            return .result(value: result.boolValue)
-        } catch {
-            // 超时说明 guest 联系不上：回「假」让指令走 Wi-Fi 分支，
-            // 不碰蜂窝开关，也不要把指令挂死。
-            if isCellularWorkflowTimeout(error) {
-                return .result(value: false)
-            }
-            throw error
-        }
-    }
-}
-
-@available(iOS 17.0, *)
-public struct BeginCellularRenewalWorkflowIntent: AppIntent
-{
-    public static var title: LocalizedStringResource = "开始蜂窝续签"
-    public static var description = IntentDescription("开始一次蜂窝续签工作流，返回第一张步骤纸条。")
-    public static var openAppWhenRun = false
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<LCCellularRenewalWorkflowStep>
-    {
-        // SS 侧 Begin 只点火、立刻返回纸条，转发层同样不等管线干完。
-        let result = try await performCellularWorkflowIntent(identifier: "BeginCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore34BeginCellularRenewalWorkflowIntentV", continuation: "")
-        let step = LCCellularRenewalWorkflowStep(result: result)
-        CellularWorkflowStepCache.shared.store(step)
-        return .result(value: step)
-    }
-}
-
-@available(iOS 17.0, *)
-public struct ContinueCellularRenewalWorkflowIntent: AppIntent
-{
-    public static var title: LocalizedStringResource = "下一步蜂窝续签"
-    public static var description = IntentDescription("把接续标识传回，取下一张步骤纸条：蜂窝该开还是该关、是否已结束。调用它表示你已按上一张纸条设定完蜂窝数据。")
-    public static var openAppWhenRun = false
-
-    @Parameter(title: "接续标识")
-    public var continuation: String
-
-    public static var parameterSummary: some ParameterSummary {
-        Summary("下一步蜂窝续签 \(\.$continuation)")
-    }
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<LCCellularRenewalWorkflowStep>
-    {
-        do {
-            let result = try await performCellularWorkflowIntent(identifier: "ContinueCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore37ContinueCellularRenewalWorkflowIntentV", continuation: continuation)
-            let step = LCCellularRenewalWorkflowStep(result: result)
-            CellularWorkflowStepCache.shared.store(step)
-            return .result(value: step)
-        } catch {
-            // 转发超时：回上一张已知纸条当「还在干」，别把指令挂死；
-            // 指令循环会再来问，guest 迟到的结果也会刷新缓存。
-            if isCellularWorkflowTimeout(error) {
-                if let cached = CellularWorkflowStepCache.shared.step(forContinuation: continuation) {
-                    return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cached.cellularEnabled, finished: cached.finished))
-                }
-                return .result(value: LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false))
-            }
-            throw error
-        }
-    }
-}
-
-@available(iOS 17.0, *)
-public struct FinishCellularRenewalWorkflowIntent: AppIntent
-{
-    public static var title: LocalizedStringResource = "结束蜂窝续签"
-    public static var description = IntentDescription("结束一次蜂窝续签工作流并清理会话。无论成功失败，快捷指令都应先无条件打开蜂窝数据再调用它。")
-    public static var openAppWhenRun = false
-
-    @Parameter(title: "接续标识")
-    public var continuation: String
-
-    public static var parameterSummary: some ParameterSummary {
-        Summary("结束蜂窝续签 \(\.$continuation)")
-    }
-
-    public init() {}
-
-    public func perform() async throws -> some IntentResult & ReturnsValue<Bool>
-    {
-        do {
-            let result = try await performCellularWorkflowIntent(identifier: "FinishCellularRenewalWorkflowIntent", mangledTypeName: "9SideStore35FinishCellularRenewalWorkflowIntentV", continuation: continuation)
-            return .result(value: result.boolValue)
-        } catch {
-            // 超时按「未确认结束」回 false：会话在 SS 侧保留，
-            // 指令侧的无条件开蜂窝收尾照常执行，数据不会被忘在关着。
-            if isCellularWorkflowTimeout(error) {
-                return .result(value: false)
-            }
-            throw error
-        }
     }
 }
 
@@ -406,7 +291,7 @@ class RefreshHandler: NSObject, RefreshServer {
         // 先更新纸条缓存：就算等待方已经超时离场，迟到的结果也能让
         // 后续的 EntityQuery 与「下一步」超时兜底用上最新状态。
         if #available(iOS 17.0, *), error == nil, !continuation.isEmpty {
-            CellularWorkflowStepCache.shared.store(LCCellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished))
+            storeCellularWorkflowStep(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished)
         }
 
         guard let c = workflowContinuation else {
