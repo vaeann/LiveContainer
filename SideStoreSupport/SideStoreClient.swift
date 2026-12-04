@@ -330,10 +330,9 @@ struct SideStoreIntentCaller {
                     }
                 }
                 obs?.invalidate()
-                // 经带回成功数的回调报告：宿主侧若是护栏转发在等
-                // （runRefreshAll），数原样带回；若是代理口老路在等
-                // （startRefresh），RefreshHandler 内部按 finish(_:)
-                // 同义消化（见 finishRefreshAll 的实现）。
+                // 经带回成功数的回调报告：宿主侧由 RefreshHandler
+                // 的 finishRefreshAll 接收，按 finish(_:) 同义消化
+                // （见 finishRefreshAll 的实现）。
                 server.finishRefreshAll(withRefreshedCount: refreshedCount, error: nil)
             } catch {
                 server.finishRefreshAll(withRefreshedCount: 0, error: error.localizedDescription)
