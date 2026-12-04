@@ -20,6 +20,11 @@ __attribute__((swift_attr("@Sendable")))
 // (or the Bool result) of one workflow intent call back to the host.
 // error is nil on success; on failure the scalar fields are meaningless.
 - (void)finishCellularWorkflowWithContinuation:(NSString*)continuation cellularEnabled:(BOOL)cellularEnabled finished:(BOOL)finished boolValue:(BOOL)boolValue error:(NSString*)error;
+// Refresh All Apps forwarding (甲-2 guard follow-up): the guest reports
+// the true intent's return value — the number of apps it refreshed —
+// back to the host, alongside the error channel finish: provides.
+// error is nil on success; on failure refreshedCount is meaningless.
+- (void)finishRefreshAllWithRefreshedCount:(NSInteger)refreshedCount error:(NSString*)error;
 @end
 
 @protocol RefreshClient
