@@ -208,85 +208,6 @@ struct SideStoreIntentCaller {
             }
         }
     }
-
-    // Refresh All variant of callRefreshIntent2 that also brings back the
-    // true intent's return value (the number of apps it refreshed), which
-    // the 甲-2 host-context guard on SideStore's RefreshAllAppsIntent has
-    // to hand back to Shortcuts verbatim.
-    func callRefreshIntentWithCount(identifier: String, mangledTypeName: String, progressCallback: (Progress)->Void) async throws -> Int {
-        let result = try await withUnsafeThrowingContinuation { (c: UnsafeContinuation<Any?, any Error>) in
-            let parent = PrivateIntentRunner.run(
-                        identifier: identifier,
-                        mangledTypeName: mangledTypeName
-                    ) { result, error in
-                        print("performAction result=\(String(describing: result)), " +
-                              "error=\(String(describing: error))")
-                        if let error {
-                            c.resume(throwing: error)
-                        } else {
-                            c.resume(returning: result)
-                        }
-                    }
-            if let parent {
-                progressCallback(parent)
-            }
-        }
-
-        guard let refreshedCount = Self.refreshedCount(fromActionResult: result) else {
-            NSLog("[SideStoreSupport] Could not read a refreshed count from the Refresh All action result: \(String(describing: result))")
-            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法从内置 SideStore 的刷新结果中读回成功刷新的应用数。"])
-        }
-        return refreshedCount
-    }
-
-    // The private Link runner hands the action output to its completion
-    // as an opaque object (LNActionOutput). The returned value rides in
-    // it as an LNValue. Both classes are private, so every accessor is
-    // probed with responds(to:) and any shape we don't recognise yields
-    // nil — the caller turns that into a loud error, never a made-up
-    // number. The first device run's log line (the object's class and
-    // description are printed by the runner's completion) settles which
-    // branch below is the live one.
-    private static func refreshedCount(fromActionResult result: Any?) -> Int? {
-        guard let result else {
-            return nil
-        }
-        if let number = result as? NSNumber {
-            return number.intValue
-        }
-
-        let object = result as AnyObject
-        for selectorName in ["outputValue", "value"] {
-            let selector = NSSelectorFromString(selectorName)
-            guard object.responds(to: selector),
-                  let value = object.perform(selector)?.takeRetainedValue() else {
-                continue
-            }
-            if let count = refreshedCount(fromLinkValue: value) {
-                return count
-            }
-        }
-        return nil
-    }
-
-    private static func refreshedCount(fromLinkValue value: Any) -> Int? {
-        if let number = value as? NSNumber {
-            return number.intValue
-        }
-
-        let object = value as AnyObject
-        for selectorName in ["numberValue", "value"] {
-            let selector = NSSelectorFromString(selectorName)
-            guard object.responds(to: selector),
-                  let inner = object.perform(selector)?.takeRetainedValue() else {
-                continue
-            }
-            if let number = inner as? NSNumber {
-                return number.intValue
-            }
-        }
-        return nil
-    }
 }
 
 @available(iOS 17.0, *)
@@ -322,7 +243,7 @@ struct SideStoreIntentCaller {
         Task {
             do {
                 var obs: NSKeyValueObservation? = nil
-                let refreshedCount = try await SideStoreIntentCaller.shared.callRefreshIntentWithCount(identifier: identifier, mangledTypeName: mangledTypeName) { progress in
+                try await SideStoreIntentCaller.shared.callRefreshIntent2(identifier: identifier, mangledTypeName: mangledTypeName) { progress in
                     obs = progress.observe(\.fractionCompleted, options: [.new]) { progress, change in
                         if let newValue = change.newValue {
                             server.updateProgress(newValue)
@@ -330,12 +251,9 @@ struct SideStoreIntentCaller {
                     }
                 }
                 obs?.invalidate()
-                // 经带回成功数的回调报告：宿主侧由 RefreshHandler
-                // 的 finishRefreshAll 接收，按 finish(_:) 同义消化
-                // （见 finishRefreshAll 的实现）。
-                server.finishRefreshAll(withRefreshedCount: refreshedCount, error: nil)
+                server.finish(nil)
             } catch {
-                server.finishRefreshAll(withRefreshedCount: 0, error: error.localizedDescription)
+                server.finish(error.localizedDescription)
             }
         }
     }
