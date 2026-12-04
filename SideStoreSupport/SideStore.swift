@@ -183,8 +183,17 @@ class RefreshHandler: NSObject, RefreshServer {
         }
         self.client?.refreshAllApps(withIdentifier: identifier, mangledTypeName: mangledName)
         
+        // 客人若永不回 finish（崩溃或卡死），这里不能无限等：120 秒
+        // 超时按失败收场，让快捷指令拿到明确错误而不是泛化报错。
+        // finish 正常到达时会先把 c 置 nil，看门狗不会重复 resume。
         try await withUnsafeThrowingContinuation { c in
             self.c = c
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
+                if let c = self.c {
+                    c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "等待内置 SideStore 完成刷新超时。"]))
+                    self.c = nil
+                }
+            }
         }
         
     }

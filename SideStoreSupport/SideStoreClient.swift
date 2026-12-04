@@ -188,6 +188,24 @@ struct SideStoreIntentCaller {
         return result
     }
 
+    // Guest-side cellular workflow: resolve the intent type straight from
+    // the Swift runtime and perform it here. Do NOT route this through the
+    // private Link runner (callRefreshIntent2): the runner resolves actions
+    // from the Metadata.appintents registry, and packaging strips the four
+    // workflow actions from the framework metadata, so a cold guest finds
+    // no entry and fails with ActionNotFound. The handoff files are the
+    // caller's job (performCellularWorkflowForReal already wrote the pending
+    // ticket with the host's nonce and reads the result note itself).
+    func performCellularWorkflowIntentDirect(mangledTypeName: String) async throws {
+        let resolvedType = try resolveType(mangledTypeName)
+        guard let intentType = resolvedType as? any AppIntent.Type else {
+            throw SideStoreIntentError.typeIsNotAppIntent(mangledTypeName)
+        }
+
+        let intent = intentType.init()
+        let _ = try await intent.perform()
+    }
+
     // call this when no IntentContext exists (when sidestore is loaded in LiveProcess)
     func callRefreshIntent2(identifier: String, mangledTypeName: String, progressCallback: (Progress)->Void ) async throws {
         try await withUnsafeThrowingContinuation { (c: UnsafeContinuation<(), any Error>) in
@@ -213,9 +231,10 @@ struct SideStoreIntentCaller {
 @available(iOS 17.0, *)
 @objc extension SideStoreClient {
     // Guest side of the cellular workflow forwarding: stash the pending
-    // continuation for the intent about to run, trigger it through the
-    // private Link runner (which cannot carry parameters or results),
-    // then read the result note the intent left in the shared container
+    // continuation for the intent about to run, perform it directly from
+    // the Swift runtime (see performCellularWorkflowIntentDirect for why
+    // the private Link runner cannot be used here), then read the result
+    // note the intent left in the shared container
     // (same process, so containerURL resolves exactly like SideStore's
     // own altstoreSharedDirectory) and report the fields back over XPC.
     @objc(performCellularWorkflowForRealWithIdentifier:mangledTypeName:continuation:nonce:server:)
@@ -224,7 +243,7 @@ struct SideStoreIntentCaller {
             CellularWorkflowSharedFiles.writePending(continuation: continuation, nonce: nonce)
             CellularWorkflowSharedFiles.removeResultNote()
             do {
-                try await SideStoreIntentCaller.shared.callRefreshIntent2(identifier: identifier, mangledTypeName: mangledTypeName) { _ in }
+                try await SideStoreIntentCaller.shared.performCellularWorkflowIntentDirect(mangledTypeName: mangledTypeName)
             } catch {
                 server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: error.localizedDescription)
                 return
