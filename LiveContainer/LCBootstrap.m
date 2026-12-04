@@ -971,6 +971,30 @@ int LiveContainerMain(int argc, char *argv[]) {
         void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
     }
 
+    if(sideStoreExist) {
+        // 甲-2（2026-12-04）：宿主进程预装 SideStoreApp.framework——只
+        // dlopen、不跑它的 main、不进 SS 界面，让四个蜂窝工作流动作的
+        // 真类型（SideStore.* 真口）在宿主进程里可查。系统生效登记落在
+        // 真类型上，冷进程没装这个框架时投递第一步就报
+        // LNPerformActionErrorCodeActionNotFound（330 真机实证）；甲-1
+        // 摘掉包内元数据副本没有改变生效登记，行为一字不变。走到这里
+        // 的只有宿主路径（LiveProcess 与宾客路径都已在上面返回），且
+        // 时机在 LiveContainerSwiftUIMain 之前，早于任何 intent 投递。
+        // 真口 perform 里有宿主语境护栏（SS 侧
+        // CellularWorkflowHostForwarding）：宿主里被投递时只经
+        // SideStoreSupport 的桥转发给 guest，绝不在宿主跑协调器/管线。
+        // 副作用审计（330 真包二进制实测）：SS 主二进制 337 个 ObjC
+        // 类与全部 category 零 +load；其余静态初始化与 OpenSSL 构造器
+        // 在每次进 SS（接管模式同一进程 dlopen 同一二进制）时本就全套
+        // 跑过，此处只是提前且语境换成 isSideStore=false，它们不读 SS
+        // 应用状态。SideStoreSupport 的 +load/ensure 与本 dlopen 无关
+        // （其 +load 先判 isSideStore 才调 ensure，宿主启动时早退），
+        // 令牌仍留到真正进 SS 时由 invokeAppMain 的来路消耗，不重蹈
+        // 328。本 dlopen 幂等：宾客退出后落回宿主界面的路径上重复执行
+        // 无副作用。
+        dlopen([lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/SideStoreApp.framework/SideStore"].UTF8String, RTLD_LAZY);
+    }
+
     if ([lcUserDefaults boolForKey:@"LCLoadTweaksToSelf"]) {
         NSString *tweakFolder = nil;
         if (isSharedBundle) {

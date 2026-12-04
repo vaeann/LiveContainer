@@ -344,3 +344,88 @@ class RefreshHandler: NSObject, RefreshServer {
     }
     
 }
+
+// MARK: - 甲-2 宿主语境转发桥（供 SS 真口护栏动态调用）
+//
+// 甲-2 起宿主启动时预装 SideStoreApp.framework（LCBootstrap），四个
+// 蜂窝工作流真口的类型在宿主进程里也可查，系统可能直接把快捷指令
+// 投递到宿主进程里的真口 perform。真口在宿主语境下绝不能本地跑协
+// 调器/管线，必须改走与 LC 代理口完全相同的一条路——也就是本文件
+// 的 RefreshHandler.runCellularWorkflow（拉起 LiveProcess 里的 SS
+// guest、XPC 转发、等回调带回纸条字段）。
+//
+// SS 的二进制不能在编译期引用本框架（独立版里根本没有它），所以真
+// 口侧用 NSClassFromString + performSelector 动态找这个类：启动一次
+// 转发拿到 callID，再轮询取结果。消息形状刻意只用 NSString /
+// NSDictionary 这类普通对象，不跨二进制传 block 或 Swift 类型。
+// 单飞约束由 runCellularWorkflow 自己把守（忙碌时以 code 1 报错，
+// 经桥以 error 字段带回，真口侧按各自口径兜底）。
+@available(iOS 17.0, *)
+@objc(LCCellularWorkflowHostForwarder)
+public class CellularWorkflowHostForwarder: NSObject {
+    private struct PendingResult {
+        var createdAt: Date
+        var result: NSDictionary?
+    }
+
+    private static var pendingResults: [String: PendingResult] = [:]
+    private static let pendingLock = NSLock()
+
+    /// SS 真口标识 → 其类型在 SS 模块里的 mangled 名，与
+    /// LiveContainer/CellularWorkflowIntents.swift 里代理口用的同一组。
+    private static let mangledNames: [String: String] = [
+        "RequiresCellularRenewalWorkflowIntent": "9SideStore37RequiresCellularRenewalWorkflowIntentV",
+        "BeginCellularRenewalWorkflowIntent": "9SideStore34BeginCellularRenewalWorkflowIntentV",
+        "ContinueCellularRenewalWorkflowIntent": "9SideStore37ContinueCellularRenewalWorkflowIntentV",
+        "FinishCellularRenewalWorkflowIntent": "9SideStore35FinishCellularRenewalWorkflowIntentV",
+    ]
+
+    @objc(startForwardWithIdentifier:continuation:)
+    public static func startForward(identifier: String, continuation: String) -> String {
+        let callID = UUID().uuidString
+
+        pendingLock.lock()
+        // 顺手清掉无人认领的旧结果（调用方超时离场时留下），防无限积压。
+        let cutoff = Date().addingTimeInterval(-600)
+        pendingResults = pendingResults.filter { $0.value.createdAt > cutoff }
+        pendingResults[callID] = PendingResult(createdAt: Date(), result: nil)
+        pendingLock.unlock()
+
+        Task {
+            let outcome: NSDictionary
+            if let mangledName = CellularWorkflowHostForwarder.mangledNames[identifier] {
+                do {
+                    let result = try await RefreshHandler.shared.runCellularWorkflow(identifier: identifier, mangledName: mangledName, continuation: continuation)
+                    outcome = [
+                        "continuation": result.continuation,
+                        "cellularEnabled": NSNumber(value: result.cellularEnabled),
+                        "finished": NSNumber(value: result.finished),
+                        "boolValue": NSNumber(value: result.boolValue),
+                    ]
+                } catch {
+                    outcome = ["error": error.localizedDescription]
+                }
+            } else {
+                outcome = ["error": "未知的蜂窝续签工作流动作：\(identifier)"]
+            }
+
+            CellularWorkflowHostForwarder.pendingLock.lock()
+            CellularWorkflowHostForwarder.pendingResults[callID] = PendingResult(createdAt: CellularWorkflowHostForwarder.pendingResults[callID]?.createdAt ?? Date(), result: outcome)
+            CellularWorkflowHostForwarder.pendingLock.unlock()
+        }
+        return callID
+    }
+
+    /// 结果未就绪返回 nil；就绪返回结果字典并顺手销账（一张 callID 只读一次）。
+    @objc(forwardResultForCallID:)
+    public static func forwardResult(forCallID callID: String) -> NSDictionary? {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+
+        guard let pending = pendingResults[callID], let result = pending.result else {
+            return nil
+        }
+        pendingResults.removeValue(forKey: callID)
+        return result
+    }
+}
