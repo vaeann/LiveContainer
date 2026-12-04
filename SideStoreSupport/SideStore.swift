@@ -93,8 +93,6 @@ class RefreshHandler: NSObject, RefreshServer {
     var c: UnsafeContinuation<(), any Error>? = nil
     var workflowContinuation: UnsafeContinuation<CellularWorkflowForwardResult, any Error>? = nil
     var workflowNonce: String? = nil
-    var refreshAllContinuation: UnsafeContinuation<Int, any Error>? = nil
-    var refreshAllNonce: String? = nil
     var launchContinuation: UnsafeContinuation<(), any Error>? = nil
     var progress: Progress? = nil
     var listener: NSXPCListener? = nil
@@ -110,10 +108,7 @@ class RefreshHandler: NSObject, RefreshServer {
             self.c = nil
         }
         
-        // 与 runRefreshAll 互斥：两条路共用同一个 guest 和同一个
-        // RefreshClient 调用，完成回调没法区分是谁在等，任一时刻
-        // 只许一条在飞。
-        if c != nil || refreshAllContinuation != nil {
+        if c != nil {
             throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "另一个刷新任务正在进行中。"])
         }
         
@@ -194,131 +189,11 @@ class RefreshHandler: NSObject, RefreshServer {
         
     }
 
-    // MARK: 刷新所有应用转发（甲-2 护栏的返回值通道）
-    //
-    // 与 startRefresh 平行的一条路，差别只在回程要带回真口的返回值
-    // （成功刷新的应用数）：SS 真口在宿主语境下经转发桥
-    // （CellularWorkflowHostForwarder）调到这里，guest 跑完后经
-    // finishRefreshAll 回调把数带回。startRefresh 的老路（代理口）
-    // 不关心这个数、只等成败，两条路并存；但底层是同一个 guest、
-    // 同一个 RefreshClient 调用，完成回调没法区分等待方，所以两条
-    // 路互斥把守（各自的忙碌检查都看对方的等待槽）。
-    // 等待不设总时限，与 startRefresh 同口径（整批刷新可以跑几
-    // 分钟）；只留 1500 秒看门狗兜底防挂死，guest 死亡由拉起段的
-    // 中断回调与下次调用时的陈旧检查兜底。
-    func runRefreshAll(identifier: String, mangledName: String) async throws -> Int {
-        if sideStorePid <= 0 || getpgid(sideStorePid) <= 0, let c = refreshAllContinuation {
-            c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "内置 SideStore 意外退出。"]))
-            self.refreshAllContinuation = nil
-            self.refreshAllNonce = nil
-        }
-
-        if c != nil || refreshAllContinuation != nil {
-            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "另一个刷新任务正在进行中。"])
-        }
-
-        if listener == nil {
-            guard let listener = startAnonymousListener(self) else {
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动 XPC 监听失败。"])
-            }
-            self.listener = listener
-        }
-        guard let listener = self.listener else {
-            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动 XPC 监听失败。"])
-        }
-
-        // launch SideStore if it's not running (same shape as startRefresh)
-        if (sideStorePid <= 0 || getpgid(sideStorePid) <= 0) && launchContinuation == nil {
-            let lcHome = String(cString:getenv("LC_HOME_PATH"))
-            let sideStoreHomeURL = URL(fileURLWithPath: lcHome).appendingPathComponent("Documents/SideStore")
-            // 同 startRefresh：书签拿不到走 throws 通道报错，绝不强制
-            // 解包崩溃。
-            guard let bookmarkData = bookmarkForURL(sideStoreHomeURL) else {
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法为内置 SideStore 创建数据目录书签，快捷指令无法继续。请先在 LiveContainer 里打开一次内置 SideStore 后再重试；若仍失败，请重新安装 LiveContainer+SideStore。"])
-            }
-
-            // start LiveProcess
-            let extensionItem = NSExtensionItem()
-            extensionItem.userInfo = [
-                "selected": "builtinSideStore",
-                "bookmarks": [bookmarkData],
-                "endpoint": listener.endpoint
-            ]
-
-            guard let liveProcessURL = UserDefaults.lcMainBundle().builtInPlugInsURL?.appendingPathComponent("LiveProcess.appex"),
-                  let liveProcessBundle = Bundle(url: liveProcessURL)
-            else {
-                NSLog("Unable to locate LiveProcess bundle")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到 LiveProcess 组件。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 PlumeImpactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
-            }
-
-            var ext : NSExtension?
-            do {
-                ext = try NSExtension(identifier: liveProcessBundle.bundleIdentifier)
-            } catch {
-                NSLog("Failed to start extension \(error)")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败 \(error)。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 Impactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
-            }
-            guard let ext else {
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败。"])
-            }
-            self.ext = ext
-
-            ext.setRequestInterruptionBlock { uuid in
-                self.c?.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "内置 SideStore 意外退出。"]))
-                self.c = nil
-                self.refreshAllContinuation?.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "内置 SideStore 意外退出。"]))
-                self.refreshAllContinuation = nil
-                self.refreshAllNonce = nil
-                self.sideStorePid = 0
-                self.launchContinuation = nil
-            }
-
-            let uuid = await ext.beginRequest(withInputItems: [extensionItem])
-            sideStorePid = ext.pid(forRequestIdentifier: uuid)
-
-            try await withUnsafeThrowingContinuation { c in
-                self.launchContinuation = c
-                DispatchQueue.main.asyncAfter(deadline: .now() + 300) {
-                    if let c = self.launchContinuation {
-                        c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "内置 SideStore 未能在合理时间内启动。"]))
-                        self.launchContinuation = nil
-                        ext._kill(9)
-                    }
-                }
-            }
-        }
-
-        let nonce = UUID().uuidString
-        return try await withUnsafeThrowingContinuation { c in
-            self.refreshAllContinuation = c
-            self.refreshAllNonce = nonce
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1500) {
-                if self.refreshAllNonce == nonce, let c = self.refreshAllContinuation {
-                    c.resume(throwing: NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "刷新所有应用转发超时。"]))
-                    self.refreshAllContinuation = nil
-                    self.refreshAllNonce = nil
-                }
-            }
-            self.client?.refreshAllApps(withIdentifier: identifier, mangledTypeName: mangledName)
-        }
-    }
-
     func finishRefreshAll(withRefreshedCount refreshedCount: Int, error: String?) {
-        if let c = refreshAllContinuation {
-            refreshAllContinuation = nil
-            refreshAllNonce = nil
-
-            if let error {
-                c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
-            } else {
-                c.resume(returning: refreshedCount)
-            }
-            return
-        }
-
-        // 没有护栏转发在等：这是代理口老路（startRefresh）的完成
-        // 回调，与 finish(_:) 同义——老路不关心成功数，只等成败。
+        // 带数转发路（runRefreshAll）已随甲-2 删码移除，不再有等着
+        // 拿成功数的等待方；客人侧完成报告仍统一走这个回调，一律
+        // 与 finish(_:) 同义消化——代理口老路（startRefresh）只等
+        // 成败，本来就不关心成功数。
         finish(error)
     }
 
@@ -485,140 +360,4 @@ class RefreshHandler: NSObject, RefreshServer {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
     }
     
-}
-
-// MARK: - 甲-2 宿主语境转发桥（供 SS 真口护栏动态调用）
-//
-// 甲-2 起宿主启动时预装 SideStoreApp.framework（LCBootstrap），四个
-// 蜂窝工作流真口的类型在宿主进程里也可查，系统可能直接把快捷指令
-// 投递到宿主进程里的真口 perform。真口在宿主语境下绝不能本地跑协
-// 调器/管线，必须改走与 LC 代理口完全相同的一条路——也就是本文件
-// 的 RefreshHandler.runCellularWorkflow（拉起 LiveProcess 里的 SS
-// guest、XPC 转发、等回调带回纸条字段）。
-//
-// SS 的二进制不能在编译期引用本框架（独立版里根本没有它），所以真
-// 口侧用 NSClassFromString + performSelector 动态找这个类：启动一次
-// 转发拿到 callID，再轮询取结果。消息形状刻意只用 NSString /
-// NSDictionary 这类普通对象，不跨二进制传 block 或 Swift 类型。
-// 单飞约束由 runCellularWorkflow 自己把守（忙碌时以 code 1 报错，
-// 经桥以 error 字段带回，真口侧按各自口径兜底）。
-@available(iOS 17.0, *)
-@objc(LCCellularWorkflowHostForwarder)
-public class CellularWorkflowHostForwarder: NSObject {
-    private struct PendingResult {
-        var createdAt: Date
-        var result: NSDictionary?
-    }
-
-    private static var pendingResults: [String: PendingResult] = [:]
-    private static let pendingLock = NSLock()
-
-    /// SS 真口标识 → 其类型在 SS 模块里的 mangled 名，与
-    /// LiveContainer/CellularWorkflowIntents.swift 里代理口用的同一组。
-    private static let mangledNames: [String: String] = [
-        "RequiresCellularRenewalWorkflowIntent": "9SideStore37RequiresCellularRenewalWorkflowIntentV",
-        "BeginCellularRenewalWorkflowIntent": "9SideStore34BeginCellularRenewalWorkflowIntentV",
-        "ContinueCellularRenewalWorkflowIntent": "9SideStore37ContinueCellularRenewalWorkflowIntentV",
-        "FinishCellularRenewalWorkflowIntent": "9SideStore35FinishCellularRenewalWorkflowIntentV",
-    ]
-
-    @objc(startForwardWithIdentifier:continuation:)
-    public static func startForward(identifier: String, continuation: String) -> String {
-        let callID = UUID().uuidString
-
-        pendingLock.lock()
-        // 顺手清掉无人认领的旧结果（调用方超时离场时留下），防无限积压。
-        let cutoff = Date().addingTimeInterval(-600)
-        pendingResults = pendingResults.filter { $0.value.createdAt > cutoff }
-        pendingResults[callID] = PendingResult(createdAt: Date(), result: nil)
-        pendingLock.unlock()
-
-        Task {
-            let outcome: NSDictionary
-            if let mangledName = CellularWorkflowHostForwarder.mangledNames[identifier] {
-                do {
-                    let result = try await RefreshHandler.shared.runCellularWorkflow(identifier: identifier, mangledName: mangledName, continuation: continuation)
-                    outcome = [
-                        "continuation": result.continuation,
-                        "cellularEnabled": NSNumber(value: result.cellularEnabled),
-                        "finished": NSNumber(value: result.finished),
-                        "boolValue": NSNumber(value: result.boolValue),
-                    ]
-                } catch {
-                    outcome = ["error": error.localizedDescription]
-                }
-            } else {
-                outcome = ["error": "未知的蜂窝续签工作流动作：\(identifier)"]
-            }
-
-            CellularWorkflowHostForwarder.pendingLock.lock()
-            CellularWorkflowHostForwarder.pendingResults[callID] = PendingResult(createdAt: CellularWorkflowHostForwarder.pendingResults[callID]?.createdAt ?? Date(), result: outcome)
-            CellularWorkflowHostForwarder.pendingLock.unlock()
-        }
-        return callID
-    }
-
-    /// 结果未就绪返回 nil；就绪返回结果字典并顺手销账（一张 callID 只读一次）。
-    @objc(forwardResultForCallID:)
-    public static func forwardResult(forCallID callID: String) -> NSDictionary? {
-        pendingLock.lock()
-        defer { pendingLock.unlock() }
-
-        guard let pending = pendingResults[callID], let result = pending.result else {
-            return nil
-        }
-        pendingResults.removeValue(forKey: callID)
-        return result
-    }
-
-    // MARK: 刷新所有应用的转发入口（甲-2 护栏续笔）
-    //
-    // 同一个桥、另一套暂存区：SS 的 RefreshAllAppsIntent 真口在宿主
-    // 语境下经这里转发，汇入 RefreshHandler.runRefreshAll（与代理口
-    // 的 startRefresh 平行、带回成功数的一条路）。标识与 mangled 名
-    // 与代理口 performIntentRefresh 用的同一组。结果字典形状：
-    // 成功 {"refreshedCount": NSNumber}，失败 {"error": String}。
-
-    private static var refreshAllPendingResults: [String: PendingResult] = [:]
-
-    @objc(startRefreshAllForward)
-    public static func startRefreshAllForward() -> String {
-        let callID = UUID().uuidString
-
-        pendingLock.lock()
-        // 同工作流入口：顺手清掉无人认领的旧结果（调用方超时离场时
-        // 留下），防无限积压；刷新耗时以分钟计，保留窗给宽一些。
-        let cutoff = Date().addingTimeInterval(-1800)
-        refreshAllPendingResults = refreshAllPendingResults.filter { $0.value.createdAt > cutoff }
-        refreshAllPendingResults[callID] = PendingResult(createdAt: Date(), result: nil)
-        pendingLock.unlock()
-
-        Task {
-            let outcome: NSDictionary
-            do {
-                let refreshedCount = try await RefreshHandler.shared.runRefreshAll(identifier: "RefreshAllIntent", mangledName: "9SideStore20RefreshAllAppsIntentV")
-                outcome = ["refreshedCount": NSNumber(value: refreshedCount)]
-            } catch {
-                outcome = ["error": error.localizedDescription]
-            }
-
-            CellularWorkflowHostForwarder.pendingLock.lock()
-            CellularWorkflowHostForwarder.refreshAllPendingResults[callID] = PendingResult(createdAt: CellularWorkflowHostForwarder.refreshAllPendingResults[callID]?.createdAt ?? Date(), result: outcome)
-            CellularWorkflowHostForwarder.pendingLock.unlock()
-        }
-        return callID
-    }
-
-    /// 结果未就绪返回 nil；就绪返回结果字典并顺手销账（一张 callID 只读一次）。
-    @objc(refreshAllForwardResultForCallID:)
-    public static func refreshAllForwardResult(forCallID callID: String) -> NSDictionary? {
-        pendingLock.lock()
-        defer { pendingLock.unlock() }
-
-        guard let pending = refreshAllPendingResults[callID], let result = pending.result else {
-            return nil
-        }
-        refreshAllPendingResults.removeValue(forKey: callID)
-        return result
-    }
 }
