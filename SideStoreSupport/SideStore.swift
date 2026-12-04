@@ -140,7 +140,7 @@ class RefreshHandler: NSObject, RefreshServer {
                   let liveProcessBundle = Bundle(url: liveProcessURL)
             else {
                 NSLog("Unable to locate LiveProcess bundle")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到 LiveProcess 组件。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"Keep App Extensions (Use Main Profile)\"。如果使用 PlumeImpactor，请选择 \"Only Register Main Bundle\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到 LiveProcess 组件。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 PlumeImpactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
             }
             
             var ext : NSExtension?
@@ -148,7 +148,7 @@ class RefreshHandler: NSObject, RefreshServer {
                 ext = try NSExtension(identifier: liveProcessBundle.bundleIdentifier)
             } catch {
                 NSLog("Failed to start extension \(error)")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败 \(error)。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"Keep App Extensions (Use Main Profile)\"。如果使用 Impactor，请选择 \"Only Register Main Bundle\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败 \(error)。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 Impactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
             }
             guard let ext else {
                 return
@@ -232,7 +232,7 @@ class RefreshHandler: NSObject, RefreshServer {
                   let liveProcessBundle = Bundle(url: liveProcessURL)
             else {
                 NSLog("Unable to locate LiveProcess bundle")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到 LiveProcess 组件。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"Keep App Extensions (Use Main Profile)\"。如果使用 PlumeImpactor，请选择 \"Only Register Main Bundle\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "找不到 LiveProcess 组件。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 PlumeImpactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
             }
 
             var ext : NSExtension?
@@ -240,7 +240,7 @@ class RefreshHandler: NSObject, RefreshServer {
                 ext = try NSExtension(identifier: liveProcessBundle.bundleIdentifier)
             } catch {
                 NSLog("Failed to start extension \(error)")
-                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败 \(error)。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"Keep App Extensions (Use Main Profile)\"。如果使用 Impactor，请选择 \"Only Register Main Bundle\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
+                throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败 \(error)。要使用「刷新所有应用」快捷指令，请重新安装 LiveContainer+SideStore，并确保装有 LiveProcess。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 Impactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。"])
             }
             guard let ext else {
                 throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "启动扩展失败。"])

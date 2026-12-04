@@ -69,7 +69,7 @@ struct LaunchAppExtension: AppIntent {
                 LaunchAppExtension.ext = ext
             } catch {
                 NSLog("Failed to start extension \(error)")
-                throw LaunchAppExtensionError("启动扩展失败 \(error)。要使用「启动应用」快捷指令，请重新安装 LiveContainer，并确保装有 LaunchAppExtension 和 ShareExtension。如果使用 SideStore 安装，请选择 \"Keep App Extensions (Use Main Profile)\"。如果使用 Impactor，请选择 \"Only Register Main Bundle\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。")
+                throw LaunchAppExtensionError("启动扩展失败 \(error)。要使用「启动应用」快捷指令，请重新安装 LiveContainer，并确保装有 LaunchAppExtension 和 ShareExtension。如果使用 SideStore 安装，请选择 \"保留应用扩展（使用主描述文件）\"。如果使用 Impactor，请选择 \"仅注册主应用包\"。如果使用其他侧载工具，请选择保留全部扩展，即不要移除任何扩展。")
             }
             
         }
