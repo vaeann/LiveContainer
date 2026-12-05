@@ -898,7 +898,7 @@ class AppInfoProvider {
             // stop rules, exactly as before.
             if abs(velocity.y) > 250 {
                 let pitch = Double(quickSwitchView?.slotPitch ?? 80)
-                let momentum = Double(-velocity.y) / pitch * 0.18
+                let momentum = Double(velocity.y) / pitch * 0.18
                 let projected = quickSwitchPosition + min(max(momentum, -2), 2)
                 quickSwitchLastStep = min(max(Int(projected.rounded()), 0),
                                            quickSwitchStops.count - 1)
@@ -944,7 +944,15 @@ class AppInfoProvider {
         // (The old 80pt gearing belonged to the walking
         // column, where the ribbon moved less than the
         // finger on purpose.)
-        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / Double(strip.slotPitch)
+        // The sign is the finger's own (Ann 2026-12-05,
+        // correcting the first fixed-icon build): the
+        // walking column carried a minus here so the
+        // list scrolled under a fixed glass, but with
+        // the glass glued to the finger the position
+        // must grow the way the finger moves — up is
+        // up, and the stop under the glass is the stop
+        // the finger is physically over.
+        let raw = Double(quickSwitchStartIndex) + Double(travel.y) / Double(strip.slotPitch)
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
