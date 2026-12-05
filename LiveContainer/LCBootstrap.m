@@ -778,8 +778,24 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         // or constructors, so this only registers its classes
         // and does not run LC's UI. Soft-fail on purpose — a
         // failed load just keeps the handle a no-op.
-        void *handleUIHandle = dlopen("@executable_path/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI", RTLD_LAZY);
-        NSLog(@"[SingleTaskHandle] UI framework load for guest: %@", handleUIHandle ? @"ok" : @"FAILED");
+        //
+        // The path must be built from the main bundle, never
+        // @executable_path: overwriteExecPath above has already
+        // rewritten dyld's cached main-executable path to the
+        // GUEST's executable, and @executable_path expands from
+        // exactly that cache — the first attempt (342) resolved
+        // into the guest's own bundle, where the framework does
+        // not exist, and the load failed (Ann's SideStore log:
+        // "key-window trigger: keeper class MISSING"). LC's own
+        // guest-time loads (SideStoreSupport above) all use
+        // lcMainBundle for the same reason.
+        NSString *handleUIPath = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"];
+        void *handleUIHandle = dlopen(handleUIPath.UTF8String, RTLD_LAZY);
+        if (handleUIHandle) {
+            NSLog(@"[SingleTaskHandle] UI framework load for guest: ok");
+        } else {
+            NSLog(@"[SingleTaskHandle] UI framework load for guest: FAILED (%s)", dlerror());
+        }
         __block id handleObserver = nil;
         handleObserver = [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification
                                                                          object:nil
