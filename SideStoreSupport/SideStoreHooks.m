@@ -107,6 +107,21 @@ void SideStoreMyAppsViewController_hook_viewDidload(UICollectionViewController* 
     NSMutableArray* oldToolBarItems = [self.navigationItem.leftBarButtonItems mutableCopy];
     [oldToolBarItems addObject:escapeItem];
     self.navigationItem.leftBarButtonItems = oldToolBarItems;
+
+    // The single-task handle (Ann 2026-12-05): this page
+    // loading proves the takeover's UI is alive, so call
+    // the LC-side keeper to raise the handle in its own
+    // floating window (the Weizhu recipe). Soft-linked by
+    // class name — the keeper lives in the main app, and
+    // a missing class is a silent no-op.
+    Class keeperClass = NSClassFromString(@"LCSingleTaskHandleKeeper");
+    if (keeperClass) {
+        SEL keeperSelector = NSSelectorFromString(@"bootstrapSingleTaskHandle");
+        IMP keeperImp = [keeperClass methodForSelector:keeperSelector];
+        if (keeperImp) {
+            ((void (*)(id, SEL))keeperImp)(keeperClass, keeperSelector);
+        }
+    }
 }
 
 void SideStoreMyAppsViewController_hook_escapeButtonTapped(UICollectionViewController* self, SEL cmd, id target) {

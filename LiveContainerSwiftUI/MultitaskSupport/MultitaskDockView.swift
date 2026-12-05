@@ -1064,6 +1064,10 @@ class AppInfoProvider {
         
         DispatchQueue.main.async {
             self.isVisible = true
+            // The multitask session takes the screen over:
+            // the single-task handle (if this run has one)
+            // stands down until the session ends.
+            LCSingleTaskHandleKeeper.shared.suspend()
             // A fresh multitask session always starts collapsed,
             // even if the previous session ended expanded — and
             // collapsed means the handle now (the orb is gone):
@@ -1123,6 +1127,9 @@ class AppInfoProvider {
                 // A dismissed dock leaves no handle behind either.
                 self.hiddenHandle?.removeFromSuperview()
                 self.hiddenHandle = nil
+                // The multitask session is over: a suspended
+                // single-task handle may come back.
+                LCSingleTaskHandleKeeper.shared.resume()
             }
         }
     }
@@ -1602,6 +1609,201 @@ class AppInfoProvider {
     private func isDockEnabled() -> Bool {
         let multitaskMode = MultitaskMode(rawValue: LCUtils.appGroupUserDefault.integer(forKey: "LCMultitaskMode")) ?? .virtualWindow
         return multitaskMode == .virtualWindow
+    }
+}
+
+// MARK: - Single-task handle (built-in SideStore takeover)
+
+/// A passthrough window for the single-task handle: it may
+/// only ever catch a touch that lands on the handle itself;
+/// everything else falls through to the app below. This is
+/// the Weizhu recipe (Ann 2026-12-05): the orb lives in its
+/// OWN window above the guest's, never as a subview inside
+/// the guest's window — two attempts at the inside route
+/// (2026-11-29) silently never appeared, because trigger
+/// and layering were both hostage to the guest's window.
+private final class LCSingleTaskHandleWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let hit = super.hitTest(point, with: event) else { return nil }
+        var view: UIView? = hit
+        while let current = view {
+            if current is LCHiddenDockHandleView { return hit }
+            view = current.superview
+        }
+        return nil
+    }
+}
+
+/// The single-task handle window's root controller: a clear
+/// shell that only reports size changes, so the keeper can
+/// keep the handle's spot proportionally across rotations.
+/// The window never becomes key, so it never takes the
+/// guest's keyboard or status bar over.
+private final class LCSingleTaskHandleRootController: UIViewController {
+    var onSizeChange: (() -> Void)?
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { _ in
+            self.onSizeChange?()
+        }
+    }
+}
+
+/// The keeper of the handle shown while the built-in
+/// SideStore runs as a single-task takeover (Ann
+/// 2026-12-05). It is the SAME handle view as the
+/// multitask dock's — same look, breathing grip, idle dim,
+/// drag and edge snap — but living in its own window (see
+/// LCSingleTaskHandleWindow) and carrying ONE job, because
+/// single-task has no multitask to summon: a tap goes back
+/// to the LC home. The pull stays unwired (a pull has
+/// nothing to open) and there is no long press. Its spot
+/// follows the dock handle's memory rule: it starts at the
+/// right edge, centered, and a dragged spot is kept for
+/// the rest of the run.
+@objc(LCSingleTaskHandleKeeper)
+final class LCSingleTaskHandleKeeper: NSObject {
+    /// The hooks' entry point (SideStoreHooks, takeover
+    /// only): SideStore's Apps page just loaded, so the
+    /// takeover's UI is alive. The hooks soft-link this by
+    /// class name; a missing class is a silent no-op there.
+    @objc static func bootstrapSingleTaskHandle() {
+        shared.bootstrap()
+    }
+
+    static let shared = LCSingleTaskHandleKeeper()
+
+    private var handleWindow: LCSingleTaskHandleWindow?
+    private var handle: LCHiddenDockHandleView?
+    private var retryCount = 0
+    /// The handle's spot, kept as a ratio of the window's
+    /// height plus a side, so a rotation re-plants it at
+    /// the same relative height.
+    private var centerYRatio: CGFloat = 0.5
+    private var isOnRightSide = true
+    /// A multitask session is on stage: the handle stands
+    /// down (hidden, or not yet attached) until it ends.
+    private var isSuspended = false
+    /// Terminal: the handle was tapped home. This process
+    /// run is ending anyway; never raise it again.
+    private var isDismissed = false
+
+    private func bootstrap() {
+        DispatchQueue.main.async { [weak self] in
+            self?.tryAttach()
+        }
+    }
+
+    private func tryAttach() {
+        guard handleWindow == nil, !isSuspended, !isDismissed else { return }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+        else {
+            // The scene is not connected yet: retry on a
+            // short timer (the Weizhu recipe) instead of
+            // depending on any of the guest's own window
+            // notifications.
+            retryCount += 1
+            guard retryCount <= 40 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.tryAttach()
+            }
+            return
+        }
+
+        let window = LCSingleTaskHandleWindow(windowScene: scene)
+        // Above the guest's normal windows, below alerts.
+        window.windowLevel = .normal + 1
+        window.backgroundColor = .clear
+        let root = LCSingleTaskHandleRootController()
+        root.view.backgroundColor = .clear
+        root.onSizeChange = { [weak self] in self?.placeHandle() }
+        window.rootViewController = root
+
+        let handle = LCHiddenDockHandleView()
+        handle.onExpand = { [weak self] in self?.goHome() }
+        handle.onMoveEnd = { [weak self] centerY, isOnRightSide in
+            guard let self, let window = self.handleWindow, window.bounds.height > 0 else { return }
+            self.isOnRightSide = isOnRightSide
+            self.centerYRatio = centerY / window.bounds.height
+        }
+        // No onPullOpen: the pull phases land on a nil
+        // callback and the handle simply stays — a pull
+        // has nothing to open in single-task.
+        root.view.addSubview(handle)
+        handleWindow = window
+        self.handle = handle
+        placeHandle()
+        window.isHidden = false
+        handle.fadeIn()
+    }
+
+    /// Plant the handle at its remembered spot, mirroring
+    /// the dock manager's own placement math for the hidden
+    /// handle (same size, same clamps).
+    private func placeHandle() {
+        guard let window = handleWindow, let handle else { return }
+        let dockWidth = MultitaskDockManager.shared.dockWidth
+        let handleWidth = LCHiddenDockHandleView.handleWidth(forDockWidth: dockWidth)
+        // The collapsed height equals the width, exactly as
+        // with the dock's handle (the handle IS the dock
+        // squashed flat).
+        let handleHeight = dockWidth
+        let flare = LCHiddenDockHandleView.flareLength(forPillWidth: handleWidth)
+        let frameHeight = handleHeight + 2 * flare
+        handle.isOnRightSide = isOnRightSide
+        handle.dragVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin
+        handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
+        handle.pullOpenTravel = 48
+        handle.pillWidth = handleWidth
+        let bounds = window.bounds
+        let insets = window.windowScene?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets ?? window.safeAreaInsets
+        let margin = MultitaskDockManager.Constants.dockVerticalMargin
+        let minY = insets.top + margin - flare
+        let maxY = bounds.height - insets.bottom - margin - frameHeight + flare
+        let y = min(max(centerYRatio * bounds.height - frameHeight / 2, minY), maxY)
+        let x = isOnRightSide ? bounds.width - handleWidth : 0
+        handle.frame = CGRect(x: x, y: y, width: handleWidth, height: frameHeight)
+        handle.setNeedsLayout()
+    }
+
+    /// The tap's one job: back to the LC home — the same
+    /// call the escape button in SideStore's Apps page
+    /// makes. The window hides first, so the handle is
+    /// never seen sitting over the home it returns to.
+    private func goHome() {
+        dismiss()
+        _ = LCSharedUtils.launchToGuestApp(withClassicMode: 0)
+    }
+
+    /// A multitask session is taking the stage (the dock
+    /// manager calls this as it shows): stand down. The
+    /// two handles never share the screen.
+    func suspend() {
+        isSuspended = true
+        handleWindow?.isHidden = true
+    }
+
+    /// The multitask session ended: come back, if this
+    /// run ever had the handle.
+    func resume() {
+        isSuspended = false
+        guard !isDismissed else { return }
+        if handleWindow != nil {
+            placeHandle()
+            handleWindow?.isHidden = false
+        } else {
+            tryAttach()
+        }
+    }
+
+    private func dismiss() {
+        isDismissed = true
+        handle?.removeFromSuperview()
+        handle = nil
+        handleWindow?.isHidden = true
+        handleWindow = nil
     }
 }
 
