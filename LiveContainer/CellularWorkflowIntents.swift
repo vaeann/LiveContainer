@@ -203,7 +203,7 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
     }
 }
 
-// MARK: - 刷新全部应用（工作流版）代理口
+// MARK: - Wi-Fi续签（工作流）代理口
 //
 // Ann 2026-12-05 拍板：上游「刷新所有应用」的长链在二合一冷启动
 // 下一直死，改走工作流转发通道（与上面四口同一条路，已验冷跑）。
@@ -215,7 +215,7 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
 @available(iOS 17.0, *)
 struct RefreshAllAppsWorkflowIntent: AppIntent
 {
-    static var title: LocalizedStringResource = "刷新全部应用（工作流）"
+    static var title: LocalizedStringResource = "Wi-Fi续签（工作流）"
     static var description = IntentDescription("刷新你侧载的应用，防止它们过期。走蜂窝续签工作流同款通道，冷启动可用。")
     static var openAppWhenRun = false
 
@@ -223,12 +223,12 @@ struct RefreshAllAppsWorkflowIntent: AppIntent
     {
         do {
             _ = try await performCellularWorkflowIntent(identifier: "RefreshAllAppsWorkflowIntent", mangledTypeName: "9SideStore28RefreshAllAppsWorkflowIntentV", continuation: "")
-            return .result(dialog: "已刷新全部应用。")
+            return .result(dialog: "已完成 Wi-Fi 续签。")
         } catch {
             // 转发看门狗的原文案写的是蜂窝工作流，换成刷新口径再抛；
             // 其余错误（guest 回带的管线原文等）原样透传。
             if isCellularWorkflowTimeout(error) {
-                throw NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "刷新全部应用超时：内置 SideStore 未在合理时间内完成刷新。"])
+                throw NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "Wi-Fi续签超时：内置 SideStore 未在合理时间内完成刷新。"])
             }
             throw error
         }
