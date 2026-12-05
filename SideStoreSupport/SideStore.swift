@@ -9,9 +9,49 @@ import Foundation
 import AppIntents
 import UserNotifications
 
+/// Refresh-chain milestones, appended to the shared
+/// keep-alive log file (<appGroup>/CZFKeepAlive/keepalive.log)
+/// in that file's own format, so Ann can read the whole chain
+/// from LC's settings. CZFKeepAliveLog itself lives in the UI
+/// framework, which neither the intent process nor the guest
+/// process has necessarily loaded (the same trap that hid the
+/// single-task handle), so this writes the file directly —
+/// same path math as LCPath.lcGroupDocPath's parent.
+enum RefreshTrace {
+    private static let queue = DispatchQueue(label: "lc.refresh.trace")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MM-dd HH:mm:ss"
+        return f
+    }()
+
+    static func log(_ event: String, _ details: [String: String] = [:]) {
+        queue.async {
+            guard let groupID = LCSharedUtils.appGroupID(),
+                  let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
+            else { return }
+            let dir = root.appendingPathComponent("CZFKeepAlive", isDirectory: true)
+            let url = dir.appendingPathComponent("keepalive.log")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let suffix = details.keys.sorted().compactMap { key in details[key].map { "\(key)=\($0)" } }.joined(separator: " ")
+            let line = "\(formatter.string(from: Date())) Refresh · \(event)\(suffix.isEmpty ? "" : " " + suffix)\n"
+            guard let data = line.data(using: .utf8) else { return }
+            if let handle = try? FileHandle(forWritingTo: url) {
+                handle.seekToEndOfFile()
+                handle.write(data)
+                try? handle.close()
+            } else {
+                try? data.write(to: url)
+            }
+        }
+    }
+}
+
 @available(iOS 17.0, *)
 func performIntentRefresh(identifier: String, mangledTypeName: String, intentProgress: Progress) async throws {
     intentProgress.totalUnitCount = 100
+    RefreshTrace.log("intent-perform", ["mode": UserDefaults.isSideStore() ? "in-process" : "forward"])
     if UserDefaults.isSideStore() {
         try await SideStoreIntentCaller.shared.callRefreshIntent(mangledTypeName: mangledTypeName)
     } else {
@@ -124,6 +164,7 @@ class RefreshHandler: NSObject, RefreshServer {
 
         // launch SideStore if it's not running
         if (sideStorePid <= 0 || getpgid(sideStorePid) <= 0) && launchContinuation == nil {
+            RefreshTrace.log("guest-launching")
             let lcHome = String(cString:getenv("LC_HOME_PATH"))
             let sideStoreHomeURL = URL(fileURLWithPath: lcHome).appendingPathComponent("Documents/SideStore")
             // 书签拿不到绝不能强制解包（原写法失败时返回 nil、调用
@@ -180,7 +221,9 @@ class RefreshHandler: NSObject, RefreshServer {
                     }
                 }
             }
+            RefreshTrace.log("guest-launched")
         }
+        RefreshTrace.log("call-client", ["client": self.client == nil ? "nil" : "set"])
         self.client?.refreshAllApps(withIdentifier: identifier, mangledTypeName: mangledName)
         
         // 客人若永不回 finish（崩溃或卡死），这里不能无限等：120 秒
@@ -338,6 +381,7 @@ class RefreshHandler: NSObject, RefreshServer {
     }
     
     func finish(_ error: String?) {
+        RefreshTrace.log("finish", ["error": error == nil ? "none" : "yes"])
         if let error {
             c?.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
             c = nil

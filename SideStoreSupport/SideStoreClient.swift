@@ -259,6 +259,7 @@ struct SideStoreIntentCaller {
 
     @objc(performRefreshForRealWithIdentifier:mangledTypeName:server:)
     func performRefreshForReal(identifier: String, mangledTypeName: String, server: any RefreshServer) {
+        RefreshTrace.log("guest-perform-start")
         Task {
             do {
                 // 直达，不再走 Link runner（callRefreshIntent2）：冷客人上
@@ -273,8 +274,11 @@ struct SideStoreIntentCaller {
                 // 成败照旧经 finish 回报。identifier 参数自此不用，
                 // 签名是 XPC 协议定的，留着。
                 try await SideStoreIntentCaller.shared.callRefreshIntent(mangledTypeName: mangledTypeName)
+                RefreshTrace.log("guest-perform-done")
                 server.finish(nil)
             } catch {
+                let nsError = error as NSError
+                RefreshTrace.log("guest-perform-error", ["error": "\(nsError.domain):\(nsError.code)"])
                 server.finish(error.localizedDescription)
             }
         }
