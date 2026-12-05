@@ -3953,10 +3953,6 @@ private final class LCDockQuickSwitchView: UIView {
     private let glassRim = CAGradientLayer()
     private let glassRimRing = CAShapeLayer()
     private var glassBlockSize: CGFloat = 0
-    private let backdropBar = UIView()
-    private let backdropBarRim = CAGradientLayer()
-    private let backdropBarRimRing = CAShapeLayer()
-    private var backdropBarSize: CGSize = .zero
     private let nameChip = UIView()
     private let nameLabel = UILabel()
     private var itemViews: [UIView] = []
@@ -3997,39 +3993,6 @@ private final class LCDockQuickSwitchView: UIView {
         glassRimRing.lineWidth = 0.9
         glassRim.mask = glassRimRing
         glassBlock.layer.addSublayer(glassRim)
-        // The Dock-style backdrop plate (Ann 2026-12-06,
-        // her scheme A): a slim rounded bar behind the
-        // column, sized to the icons at rest — the
-        // selected icon and its lens break out of it on
-        // purpose, the way the macOS Dock's plate is
-        // sized to the resting icons and magnification
-        // overflows it. Same construction as the lens
-        // (no effect view, for the same reason): a
-        // translucent fill a touch quieter than the
-        // lens's, a gradient bright rim, a soft shadow.
-        // Its corner is the Mac's own 16pt. Added first,
-        // so it stays under everything the ribbon shows.
-        backdropBar.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.13)
-                : UIColor.white.withAlphaComponent(0.22)
-        }
-        backdropBar.layer.cornerRadius = 16
-        backdropBar.layer.cornerCurve = .continuous
-        backdropBar.layer.shadowColor = UIColor.black.cgColor
-        backdropBar.layer.shadowOpacity = 0.12
-        backdropBar.layer.shadowRadius = 10
-        backdropBar.layer.shadowOffset = CGSize(width: 0, height: 2)
-        backdropBarRim.colors = [UIColor.white.withAlphaComponent(0.7).cgColor,
-                                 UIColor.white.withAlphaComponent(0.15).cgColor]
-        backdropBarRim.startPoint = CGPoint(x: 0.5, y: 0)
-        backdropBarRim.endPoint = CGPoint(x: 0.5, y: 1)
-        backdropBarRimRing.fillColor = UIColor.clear.cgColor
-        backdropBarRimRing.strokeColor = UIColor.black.cgColor
-        backdropBarRimRing.lineWidth = 0.9
-        backdropBarRim.mask = backdropBarRimRing
-        backdropBar.layer.addSublayer(backdropBarRim)
-        addSubview(backdropBar)
         addSubview(glassBlock)
         nameChip.backgroundColor = UIColor(white: 0, alpha: 0.45)
         nameChip.layer.cornerRadius = 8
@@ -4144,27 +4107,6 @@ private final class LCDockQuickSwitchView: UIView {
         // The column's middle stop: each icon's slot is
         // measured from here and never moves.
         let centerIndex = Double(itemViews.count - 1) / 2
-        // The backdrop plate, sized to the RESTING
-        // icons: the swell curve's floor (0.70, in the
-        // scale formula below) plus a margin all round
-        // — 8 across, 12 along the column. It is laid
-        // out on the column's resting centre line, not
-        // the arc's: the icons lean inward over it and
-        // the selected one breaks out of it, which is
-        // the design (Ann 2026-12-06, scheme A).
-        let restIcon = baseIcon * 0.70
-        let barSize = CGSize(width: restIcon + 16,
-                             height: pitch * CGFloat(itemViews.count - 1) + restIcon + 24)
-        backdropBar.bounds = CGRect(origin: .zero, size: barSize)
-        backdropBar.center = CGPoint(x: restCenterX, y: centerY)
-        if backdropBarSize != barSize {
-            backdropBarSize = barSize
-            backdropBarRim.frame = backdropBar.bounds
-            backdropBarRimRing.frame = backdropBar.bounds
-            backdropBarRimRing.path = UIBezierPath(
-                roundedRect: backdropBar.bounds.insetBy(dx: 0.45, dy: 0.45),
-                cornerRadius: max(16 - 0.45, 0)).cgPath
-        }
         for (index, container) in itemViews.enumerated() {
             let d = Double(index) - newPosition
             let scale = 0.70 + 0.65 * exp(-(d * d) / 0.98)
