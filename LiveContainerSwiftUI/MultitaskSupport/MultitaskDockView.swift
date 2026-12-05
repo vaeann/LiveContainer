@@ -1740,12 +1740,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// Terminal: the handle was tapped home. This process
     /// run is ending anyway; never raise it again.
     private var isDismissed = false
-    /// Crown-tick feedback for the pull-to-home commit:
-    /// the selection generator's tick is the closest the
-    /// phone has to the Watch crown's detent click (Ann
-    /// 2026-12-05: 要表冠那种震动). Prepared when a pull
-    /// begins so the tick lands without latency.
-    private let pullFeedback = UISelectionFeedbackGenerator()
+
 
     private func bootstrap() {
         DispatchQueue.main.async { [weak self] in
@@ -1796,39 +1791,12 @@ final class LCSingleTaskHandleKeeper: NSObject {
             self.isOnRightSide = isOnRightSide
             self.centerYRatio = centerY / window.bounds.height
         }
-        // The pull is the swipe home (Ann 2026-12-05): the
-        // same gesture that expands the dock in multitask
-        // (the 110 home travel, set in placeHandle) takes a single-task guest back
-        // to the LC home. During the pull the handle leans
-        // inward a fraction of the travel (a rubber band,
-        // so the finger feels the gesture being answered);
-        // at the full travel the view commits (.ended) —
-        // one crown tick and home. A pull released short
-        // (.cancelled) springs the handle back and nothing
-        // happens.
-        handle.onPullOpen = { [weak self] phase, inward in
-            guard let self, let handle = self.handle else { return }
-            switch phase {
-            case .began:
-                self.pullFeedback.prepare()
-            case .changed:
-                let lean = min(inward * 0.35, 16)
-                handle.transform = CGAffineTransform(translationX: self.isOnRightSide ? -lean : lean, y: 0)
-            case .ended:
-                handle.transform = .identity
-                self.pullFeedback.selectionChanged()
-                self.goHome()
-            case .beyond:
-                // The keeper sets no home travel, so this
-                // beat can never fire for it; it exists
-                // only to keep the switch exhaustive.
-                break
-            case .cancelled:
-                UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                    handle.transform = .identity
-                }
-            }
-        }
+        // No pull wiring (Ann 2026-12-05, superseding the
+        // same day's swipe home): the single-task handle
+        // is tap-only — the pull phases land on a nil
+        // callback and the handle simply stays. (The move
+        // drag is untouched by this: it is the shared
+        // view's own dragMode, not the pull.)
         root.view.addSubview(handle)
         handleWindow = window
         self.handle = handle
@@ -1853,12 +1821,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         handle.isOnRightSide = isOnRightSide
         handle.dragVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin
         handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
-        // The swipe home's line is 110 in BOTH modes (Ann
-        // 2026-12-05): multitask reaches home at its second
-        // stage, single-task has only the one stage — the
-        // home distance itself is one and the same, so the
-        // muscle memory transfers.
-        handle.pullOpenTravel = 110
+
         handle.pillWidth = handleWidth
         let bounds = window.bounds
         let insets = window.windowScene?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets ?? window.safeAreaInsets
