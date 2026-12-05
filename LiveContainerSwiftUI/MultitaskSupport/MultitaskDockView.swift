@@ -1660,8 +1660,13 @@ private final class LCSingleTaskHandleRootController: UIViewController {
 /// nothing to open) and there is no long press. Its spot
 /// follows the dock handle's memory rule: it starts at the
 /// right edge, centered, and a dragged spot is kept for
-/// the rest of the run.
+/// the rest of the run. It carries the dock manager's
+/// iOS 16 availability because placeHandle reads the
+/// manager's metrics — the same boundary the handle view
+/// itself predates, which is why the manager feeds the
+/// handle its values instead of the other way round.
 @objc(LCSingleTaskHandleKeeper)
+@available(iOS 16.0, *)
 final class LCSingleTaskHandleKeeper: NSObject {
     /// The hooks' entry point (SideStoreHooks, takeover
     /// only): SideStore's Apps page just loaded, so the
