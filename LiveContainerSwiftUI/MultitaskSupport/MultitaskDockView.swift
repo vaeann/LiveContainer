@@ -897,7 +897,8 @@ class AppInfoProvider {
             // release is deliberate and the nearest
             // stop rules, exactly as before.
             if abs(velocity.y) > 250 {
-                let momentum = -velocity.y / 80 * 0.18
+                let pitch = Double(quickSwitchView?.slotPitch ?? 80)
+                let momentum = Double(-velocity.y) / pitch * 0.18
                 let projected = quickSwitchPosition + min(max(momentum, -2), 2)
                 quickSwitchLastStep = min(max(Int(projected.rounded()), 0),
                                            quickSwitchStops.count - 1)
@@ -931,15 +932,19 @@ class AppInfoProvider {
         // pulling back out retracts them the same way.
         strip.setReveal(progress)
         scrubQuickSwitchVeil(quickSwitchDim, animator: quickSwitchDimAnimator, progress: progress)
-        // One stop per 80pt of finger travel, counted
-        // on the TOTAL drag (Ann 2026-11-30): the
-        // finger may wander well off the ribbon and
-        // the steps keep counting. The ribbon's own
-        // pitch is tighter than 80 — the gearing is
-        // deliberate (her word: the slide must travel
-        // further than the ribbon moves, or it does
-        // not feel like anything).
-        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / 80
+        // The glass now travels with the finger over
+        // the fixed icons (Ann 2026-12-05), so the
+        // gearing is the ribbon's own pitch: one stop
+        // per pitch of finger travel, counted on the
+        // TOTAL drag — the finger may wander well off
+        // the ribbon and the steps keep counting. When
+        // a long column compresses its pitch, the
+        // gearing compresses with it, so one full
+        // sweep of the finger always spans the list.
+        // (The old 80pt gearing belonged to the walking
+        // column, where the ribbon moved less than the
+        // finger on purpose.)
+        let raw = Double(quickSwitchStartIndex) - Double(travel.y) / Double(strip.slotPitch)
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
@@ -1039,18 +1044,22 @@ class AppInfoProvider {
         strip.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         strip.iconSize = adaptiveIconSize
         strip.isOnRightSide = handle.isOnRightSide
+        strip.items = stops.map { LCDockQuickSwitchView.Item(name: $0.name, icon: nil) }
         // The ribbon rides 30pt above the handle,
-        // clamped so its visible stops always fit on
+        // clamped so the whole column always fits on
         // screen even when the handle is parked near a
         // corner. The rise is the loupe's trick (Ann
         // 2026-11-30: the selected icon sat under her
         // thumb and she could not see it) — one half
         // of her A+B fix; the other half is the
-        // column's inward rest inside the strip.
-        let halfSpan = (adaptiveIconSize * 0.92) * 2.3
+        // column's inward rest inside the strip. The
+        // half-span is the full column's now that every
+        // stop shows (Ann 2026-12-05), so a long ribbon
+        // centres itself instead of running off an end,
+        // while a short one still rides near the handle.
+        let halfSpan = strip.slotPitch * CGFloat(stops.count - 1) / 2
         strip.centerY = min(max(handle.center.y - 30, parent.safeAreaInsets.top + halfSpan),
                             parent.bounds.height - parent.safeAreaInsets.bottom - halfSpan)
-        strip.items = stops.map { LCDockQuickSwitchView.Item(name: $0.name, icon: nil) }
         // Icons: the dock's cache first (a running app
         // has almost always rendered in the dock
         // already); misses load the way the dock loads
@@ -3900,9 +3909,10 @@ private final class LCDockQuickSwitchView: UIView {
     /// The dock's icon size, fed by the manager.
     var iconSize: CGFloat = 54
     var isOnRightSide = true
-    /// The centre stop's Y in this view's coordinates,
-    /// fed by the manager (the handle's centre, clamped
-    /// there so the ribbon always fits on screen).
+    /// The column's centre Y in this view's
+    /// coordinates, fed by the manager (near the
+    /// handle's centre, clamped there so the whole
+    /// column always fits on screen).
     var centerY: CGFloat = 0
 
     /// The glass block's frame — the rect a switched-to
@@ -3920,7 +3930,7 @@ private final class LCDockQuickSwitchView: UIView {
     private var lastNamedIndex = -1
 
     /// The current scroll position, in stop units: the
-    /// fractional index sitting at the centre.
+    /// fractional index under the glass.
     private(set) var position: Double = 0
 
     override init(frame: CGRect) {
@@ -4018,21 +4028,41 @@ private final class LCDockQuickSwitchView: UIView {
         layoutItems(position: position)
     }
 
-    /// Lay out every stop for a scroll position. Scale,
-    /// fade and the arc's inward push are all smooth
-    /// functions of the distance from the centre, so a
-    /// drag reads as one continuous wave, never steps.
+    /// The slot pitch: the design pitch (0.92 of the icon
+    /// size), compressed when the whole column would not
+    /// otherwise fit — every stop shows now (Ann
+    /// 2026-12-05: no count limit), so a long column packs
+    /// tighter instead of running off the screen. The
+    /// manager gears the finger by this same pitch.
+    var slotPitch: CGFloat {
+        let count = max(items.count, 1)
+        return min(iconSize * 0.92, (bounds.height - 48) / CGFloat(count))
+    }
+
+    /// The icon size the current pitch leaves room for:
+    /// when the column compresses, the icons shrink with
+    /// it, keeping the design's overlap ratio.
+    private var fittedIconSize: CGFloat {
+        min(iconSize, slotPitch / 0.92)
+    }
+
+    /// Lay out every stop for a scroll position. The
+    /// icons are FIXED in their slots now (Ann
+    /// 2026-12-05): what travels is the glass, and the
+    /// swell wave and the arc's inward push are smooth
+    /// functions of the distance from the glass's
+    /// position, so the wave follows the finger over a
+    /// still column.
     func layoutItems(position newPosition: Double) {
         position = newPosition
         // The stops sit close enough to overlap: the
         // magnified centre covers its neighbours'
         // edges, like a stack of cards (Ann 2026-11-30
         // — she saw the spacing both ways and picked
-        // the stack). The finger's travel per stop is
-        // geared separately, in the manager; it is
-        // longer than this pitch on purpose.
-        let pitch = iconSize * 0.92
-        let maxIcon = iconSize * 1.35
+        // the stack).
+        let pitch = slotPitch
+        let baseIcon = fittedIconSize
+        let maxIcon = baseIcon * 1.35
         // The column's resting centre, set so the
         // centre stop's icon centre lands 88pt off
         // the edge (this 76 plus the arc's 12pt push
@@ -4045,23 +4075,23 @@ private final class LCDockQuickSwitchView: UIView {
         let restCenterX = isOnRightSide
             ? bounds.width - 76
             : 76
+        // The column's middle stop: each icon's slot is
+        // measured from here and never moves.
+        let centerIndex = Double(itemViews.count - 1) / 2
         for (index, container) in itemViews.enumerated() {
             let d = Double(index) - newPosition
             let scale = 0.55 + 0.8 * exp(-(d * d) / 0.98)
-            // The fade reaches two stops out, faintly:
-            // sliding toward a far app is not blind —
-            // the next-next stop ghosts through, so
-            // the finger knows who is coming (Ann
-            // 2026-11-30).
-            let alpha = min(max(1.1 - 0.45 * abs(d), 0), 1)
             let inward = 12 * exp(-(d * d) / 1.62)
-            let size = iconSize * CGFloat(scale)
+            let size = baseIcon * CGFloat(scale)
             container.bounds = CGRect(x: 0, y: 0, width: size, height: size)
             container.center = CGPoint(
                 x: isOnRightSide ? restCenterX - CGFloat(inward) : restCenterX + CGFloat(inward),
-                y: centerY + CGFloat(d) * pitch)
-            container.alpha = CGFloat(alpha)
-            container.isHidden = alpha <= 0.01
+                y: centerY + CGFloat(Double(index) - centerIndex) * pitch)
+            // Every stop shows, always (Ann 2026-12-05:
+            // the two-stop fade and the hiding beyond
+            // it are gone).
+            container.alpha = 1
+            container.isHidden = false
             // Overlapping stops stack by closeness:
             // the nearer the centre, the higher the
             // card.
@@ -4072,7 +4102,7 @@ private final class LCDockQuickSwitchView: UIView {
                 imageView.image = items[index].icon
             }
         }
-        // The lens pads the centre stop: the biggest
+        // The lens pads the stop under it: the biggest
         // icon plus a margin all round, at the arc's
         // deepest point. Its corner is the icon's own
         // (0.2667 of size, the ratio every icon here
@@ -4082,11 +4112,14 @@ private final class LCDockQuickSwitchView: UIView {
         // from a rectangular panel and never matched
         // an icon). The rim ring is re-cut only when
         // the size changes.
+        // The lens itself travels now (Ann 2026-12-05):
+        // it sits over the slot at the current position,
+        // gliding between slots as the finger slides.
         let blockSize = maxIcon + 16
         glassBlock.bounds = CGRect(x: 0, y: 0, width: blockSize, height: blockSize)
         glassBlock.center = CGPoint(
             x: isOnRightSide ? restCenterX - 12 : restCenterX + 12,
-            y: centerY)
+            y: centerY + CGFloat(newPosition - centerIndex) * pitch)
         let radius = blockSize * 0.2667
         glassBlock.layer.cornerRadius = radius
         glassBlock.layer.cornerCurve = .continuous
@@ -4112,7 +4145,7 @@ private final class LCDockQuickSwitchView: UIView {
                 x: isOnRightSide
                     ? glassBlock.frame.minX - 10 - chipWidth / 2
                     : glassBlock.frame.maxX + 10 + chipWidth / 2,
-                y: centerY)
+                y: glassBlock.center.y)
             nameLabel.center = CGPoint(x: chipWidth / 2, y: chipHeight / 2)
         }
     }
