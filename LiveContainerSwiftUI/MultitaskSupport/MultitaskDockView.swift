@@ -220,7 +220,7 @@ class AppInfoProvider {
         // performance — the exit fades in place at a small
         // scale on a plain ease curve. (The matching entrance
         // animation is gone: a session now starts on the
-        // handle, whose own instant appearance is the entrance.)
+        // handle, whose own fadeIn is the entrance.)
         static let showHideScale: CGFloat = 0.92
         static let hideAnimationDuration: TimeInterval = 0.18
 
@@ -743,13 +743,17 @@ class AppInfoProvider {
         let handle = makeHiddenHandleIfNeeded()
         if handle.superview !== parent {
             parent.addSubview(handle)
-            handle.appear()
+            handle.fadeIn()
         } else if handle.alpha < 0.85 {
-            // Still attached but switched off — a pull that
-            // was pushed back left it at zero: restore its
-            // resting strength at once, no fade (Ann
-            // 2026-12-05).
-            handle.alpha = 0.85
+            // Still attached but below strength — a pull
+            // that was pushed back left it at zero, or a
+            // slide-out's crossfade is still running: bring
+            // it back to its resting strength with a short
+            // fade (appearance fades; only the handle's
+            // disappearance is instant — Ann 2026-12-05).
+            UIView.animate(withDuration: 0.15) {
+                handle.alpha = 0.85
+            }
         }
         positionHiddenHandle(handle, dockFrame: dockFrame, isOnRightSide: isOnRightSide)
     }
@@ -795,6 +799,35 @@ class AppInfoProvider {
         let x = isOnRightSide ? screenBounds.width - handleWidth : 0
         handle.frame = CGRect(x: x, y: y, width: handleWidth, height: frameHeight)
         handle.setNeedsLayout()
+    }
+
+    /// Plant the handle BEFORE a slide-out runs (Ann
+    /// 2026-12-01): the collapse used to flip its flags
+    /// only once the dock was off screen and let the sync
+    /// fade the handle in afterwards — its own 0.25s fade
+    /// starting from zero — so the edge sat empty for a
+    /// beat after the dock parked. Planting the handle up
+    /// front (invisible when fresh, at its switched-off
+    /// alpha when a pull is retracting) lets hideDockToSide
+    /// crossfade it inside the slide's own animation:
+    /// the dock leaves as the handle arrives, one motion.
+    /// The completion's frame pass then finds the handle
+    /// already planted at full strength and just re-frames
+    /// it, so nothing about the settled state changes.
+    /// (Deleted in the morning's no-fade pass and restored
+    /// the same day at Ann's word after she tested the
+    /// instant swap in 336: appearance fades, only the
+    /// disappearance is instant.)
+    private func plantHiddenHandleForSlideOut(currentFrame: CGRect, isOnRightSide: Bool) -> LCHiddenDockHandleView? {
+        guard isVisible, let parent = hostingController?.view.superview else { return nil }
+        let handle = makeHiddenHandleIfNeeded()
+        if handle.superview !== parent {
+            handle.alpha = 0
+            parent.addSubview(handle)
+            handle.refreshGripColor()
+        }
+        positionHiddenHandle(handle, dockFrame: currentFrame, isOnRightSide: isOnRightSide)
+        return handle
     }
 
     /// The handle was dropped and snapped to an edge: plant
@@ -1035,7 +1068,7 @@ class AppInfoProvider {
             // even if the previous session ended expanded — and
             // collapsed means the handle now (the orb is gone):
             // the dock starts parked off-screen and the handle
-            // appears at the edge at full strength.
+            // fades in at the edge.
             self.isCollapsed = true
             self.isDockHidden = true
 
@@ -1057,8 +1090,8 @@ class AppInfoProvider {
             self.updateDockFrame(animated: false)
 
             // No entrance animation on the hosting view: it is
-            // parked off-screen, and the handle's own instant
-            // appearance is the entrance.
+            // parked off-screen, and the handle's own fadeIn is
+            // the entrance.
             hostingController.view.alpha = 1
             hostingController.view.transform = .identity
         }
@@ -1188,12 +1221,14 @@ class AppInfoProvider {
             // (Ann 2026-12-05) — see syncTapOutsideScrim.
             self.syncTapOutsideScrim()
             let outFrame = view.frame.offsetBy(dx: self.slideOutwardOffset(for: view.frame), dy: 0)
-            // No handle is planted for the slide (Ann
-            // 2026-12-05, replacing the 2026-12-01 crossfade):
-            // the completion's frame pass plants it at full
-            // strength the moment the dock is off screen —
-            // a clean swap, never a half-transparent handle
-            // overlapping the departing dock.
+            // The handle crossfades in inside the same
+            // animation (Ann 2026-12-01, restored 2026-12-05
+            // after she tested the instant swap in 336):
+            // planted up front, it reaches full strength
+            // exactly as the dock leaves. The split she
+            // settled on: the handle's APPEARANCE fades,
+            // its DISAPPEARANCE (pull, expand) stays instant.
+            let handle = self.plantHiddenHandleForSlideOut(currentFrame: view.frame, isOnRightSide: self.slideOutwardOffset(for: view.frame) > 0)
             UIView.animate(
                 withDuration: Constants.slideAnimationDuration,
                 delay: 0,
@@ -1202,6 +1237,7 @@ class AppInfoProvider {
                 options: [.beginFromCurrentState, .curveEaseOut]
             ) {
                 view.frame = outFrame
+                handle?.alpha = 0.85
             } completion: { _ in
                 self.slideOutInFlight = false
                 self.isCollapsed = true
@@ -2614,8 +2650,8 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
 
         // Suspension strips layer animations: rebuild the
         // grip pulse when the app becomes active again. Off
-        // screen this changes nothing visible; appear()
-        // rebuilds it on appearance anyway.
+        // screen this changes nothing visible; fadeIn rebuilds
+        // it on appearance anyway.
         NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         alpha = 0.85
@@ -2671,11 +2707,11 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         gripBottomSegment.layer.cornerRadius = segmentWidth / 2
     }
 
-    /// Appear at full resting strength at once — no fade
-    /// (Ann 2026-12-05): a half-faded handle overlaps
-    /// whatever the dock is doing at the edge and reads
-    /// as a smudge.
-    func appear() {
+    /// Fade in to full resting strength (Ann 2026-12-05:
+    /// the appearance fades — the instant swap was tried
+    /// in 336 the same morning and she asked for the fade
+    /// back; only the handle's disappearance is instant).
+    func fadeIn() {
         applyGripStyle()
         // A fresh appearance is docked by definition: never
         // come back wearing the floating corners.
@@ -2685,7 +2721,8 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         wallRimLayer.removeAnimation(forKey: "outlineMorph")
         layer.removeAnimation(forKey: "outlineMorph")
         setNeedsLayout()
-        alpha = 0.85
+        alpha = 0
+        UIView.animate(withDuration: 0.25) { self.alpha = 0.85 }
         restartIdleTimer()
     }
 
