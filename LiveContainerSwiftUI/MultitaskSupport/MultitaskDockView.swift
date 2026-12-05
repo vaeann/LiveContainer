@@ -1712,13 +1712,25 @@ final class LCSingleTaskHandleKeeper: NSObject {
     private var isDismissed = false
 
     private func bootstrap() {
+        // Milestones go to the shared keep-alive log file as
+        // well as NSLog: the file is the one log Ann can open
+        // and forward from LC's settings, while NSLog lands in
+        // the system log she cannot export (the blind spot that
+        // left 338–340's no-show undiagnosable from her side).
+        CZFKeepAliveLog.event("Handle", "bootstrap")
         DispatchQueue.main.async { [weak self] in
             self?.tryAttach()
         }
     }
 
     private func tryAttach() {
-        guard handleWindow == nil, !isSuspended, !isDismissed else { return }
+        guard handleWindow == nil, !isSuspended, !isDismissed else {
+            if handleWindow == nil {
+                CZFKeepAliveLog.event("Handle", "attach-blocked",
+                                      ["suspended": "\(isSuspended)", "dismissed": "\(isDismissed)"])
+            }
+            return
+        }
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })
@@ -1728,6 +1740,14 @@ final class LCSingleTaskHandleKeeper: NSObject {
             // depending on any of the guest's own window
             // notifications.
             retryCount += 1
+            if retryCount == 1 || retryCount > 40 {
+                let scenes = UIApplication.shared.connectedScenes
+                    .map { "\($0.session.role.rawValue):\($0.activationState.rawValue)" }
+                    .joined(separator: ",")
+                CZFKeepAliveLog.event("Handle", retryCount > 40 ? "gave-up-no-scene" : "no-scene-yet",
+                                      ["count": "\(UIApplication.shared.connectedScenes.count)",
+                                       "scenes": scenes.isEmpty ? "none" : scenes])
+            }
             if retryCount > 40 {
                 NSLog("[SingleTaskHandle] tryAttach gave up: no foreground-active scene after 40 retries")
                 return
@@ -1769,6 +1789,22 @@ final class LCSingleTaskHandleKeeper: NSObject {
         handle.fadeIn()
         NSLog("[SingleTaskHandle] attached: window bounds %@, handle frame %@",
               NSCoder.string(for: window.bounds), NSCoder.string(for: handle.frame))
+        CZFKeepAliveLog.event("Handle", "attached",
+                              ["window": NSCoder.string(for: window.frame),
+                               "handle": NSCoder.string(for: handle.frame),
+                               "level": "\(window.windowLevel.rawValue)"])
+        // A beat later, prove the handle is still on stage
+        // and visible — the snapshot separates "never
+        // attached" from "attached but not seen".
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, let window = self.handleWindow, let handle = self.handle else { return }
+            CZFKeepAliveLog.event("Handle", "snapshot",
+                                  ["handle": NSCoder.string(for: handle.frame),
+                                   "alpha": String(format: "%.2f", handle.alpha),
+                                   "handleHidden": "\(handle.isHidden)",
+                                   "windowHidden": "\(window.isHidden)",
+                                   "inSuperview": "\(handle.superview != nil)"])
+        }
     }
 
     /// Plant the handle at its remembered spot, mirroring
@@ -1801,6 +1837,9 @@ final class LCSingleTaskHandleKeeper: NSObject {
         if !bounds.intersects(handle.frame) && bounds.width > 0 {
             NSLog("[SingleTaskHandle] placeHandle parked the handle fully outside the window: frame %@ in bounds %@",
                   NSCoder.string(for: handle.frame), NSCoder.string(for: bounds))
+            CZFKeepAliveLog.event("Handle", "placed-off-screen",
+                                  ["handle": NSCoder.string(for: handle.frame),
+                                   "bounds": NSCoder.string(for: bounds)])
         }
     }
 
