@@ -1,0 +1,33 @@
+name: Diag - Compile (temporary)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    name: Raw compile diagnostics
+    runs-on: xcode-27
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Prepare Dependencies
+        run: |
+          sh .github/prepare_dependencies.sh
+      - name: Raw build (no xcpretty)
+        run: |
+          xcodebuild build -scheme "LiveContainer" -project "LiveContainer.xcodeproj" -sdk iphoneos -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO > build_raw.log 2>&1 || true
+          echo "=== error lines ==="
+          grep -n "error:" build_raw.log | head -60
+          echo "=== context around errors ==="
+          grep -n -B2 -A8 "error:" build_raw.log | head -200
+      - name: Upload raw log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-raw-log
+          path: build_raw.log
