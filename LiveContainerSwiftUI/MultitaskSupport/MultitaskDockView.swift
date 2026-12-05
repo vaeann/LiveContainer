@@ -1798,7 +1798,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         }
         // The pull is the swipe home (Ann 2026-12-05): the
         // same gesture that expands the dock in multitask
-        // (same 48pt travel) takes a single-task guest back
+        // (the 110 home travel, set in placeHandle) takes a single-task guest back
         // to the LC home. During the pull the handle leans
         // inward a fraction of the travel (a rubber band,
         // so the finger feels the gesture being answered);
@@ -1812,7 +1812,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
             case .began:
                 self.pullFeedback.prepare()
             case .changed:
-                let lean = min(inward, handle.pullOpenTravel) * 0.35
+                let lean = min(inward * 0.35, 16)
                 handle.transform = CGAffineTransform(translationX: self.isOnRightSide ? -lean : lean, y: 0)
             case .ended:
                 handle.transform = .identity
@@ -1853,7 +1853,12 @@ final class LCSingleTaskHandleKeeper: NSObject {
         handle.isOnRightSide = isOnRightSide
         handle.dragVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin
         handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
-        handle.pullOpenTravel = 48
+        // The swipe home's line is 110 in BOTH modes (Ann
+        // 2026-12-05): multitask reaches home at its second
+        // stage, single-task has only the one stage — the
+        // home distance itself is one and the same, so the
+        // muscle memory transfers.
+        handle.pullOpenTravel = 110
         handle.pillWidth = handleWidth
         let bounds = window.bounds
         let insets = window.windowScene?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets ?? window.safeAreaInsets
