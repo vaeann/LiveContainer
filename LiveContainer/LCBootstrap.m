@@ -766,6 +766,20 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     // appear over the home screen. The keeper soft-links by
     // class name; a missing class is a silent no-op.
     if (!isLiveProcess) {
+        // The keeper lives in LiveContainerSwiftUI.framework,
+        // which the host path only dlopens when LC's own home
+        // is about to run (see LiveContainerMain) — a guest
+        // process never loads it, so both soft-link call sites
+        // (this observer, and the SideStore hooks inside the
+        // guest) found no class and the handle never appeared
+        // (338–341, proven by the keep-alive log: a classic
+        // launch left no keeper trace at all). Load the
+        // framework before handing over: it carries no +load
+        // or constructors, so this only registers its classes
+        // and does not run LC's UI. Soft-fail on purpose — a
+        // failed load just keeps the handle a no-op.
+        void *handleUIHandle = dlopen("@executable_path/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI", RTLD_LAZY);
+        NSLog(@"[SingleTaskHandle] UI framework load for guest: %@", handleUIHandle ? @"ok" : @"FAILED");
         __block id handleObserver = nil;
         handleObserver = [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification
                                                                          object:nil
