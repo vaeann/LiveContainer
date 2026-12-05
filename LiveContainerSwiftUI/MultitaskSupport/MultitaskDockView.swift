@@ -1768,7 +1768,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         window.isHidden = false
         handle.fadeIn()
         NSLog("[SingleTaskHandle] attached: window bounds %@, handle frame %@",
-              NSStringFromCGRect(window.bounds), NSStringFromCGRect(handle.frame))
+              NSCoder.string(for: window.bounds), NSCoder.string(for: handle.frame))
     }
 
     /// Plant the handle at its remembered spot, mirroring
@@ -1800,7 +1800,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         handle.setNeedsLayout()
         if !bounds.intersects(handle.frame) && bounds.width > 0 {
             NSLog("[SingleTaskHandle] placeHandle parked the handle fully outside the window: frame %@ in bounds %@",
-                  NSStringFromCGRect(handle.frame), NSStringFromCGRect(bounds))
+                  NSCoder.string(for: handle.frame), NSCoder.string(for: bounds))
         }
     }
 
