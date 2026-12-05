@@ -858,7 +858,7 @@ class AppInfoProvider {
     /// the reveal progress is measured over.
     private var quickSwitchPullTravel: CGFloat { 48 }
 
-    private func handleQuickSwitch(phase: LCQuickSwitchPhase, travel: CGPoint, velocity: CGPoint, touchY: CGFloat) {
+    private func handleQuickSwitch(phase: LCQuickSwitchPhase, travel: CGPoint, velocity: CGPoint) {
         let onRight = hiddenHandle?.isOnRightSide ?? true
         let inward = onRight ? -travel.x : travel.x
         let progress = min(max(inward / quickSwitchPullTravel, 0), 1)
@@ -868,11 +868,7 @@ class AppInfoProvider {
         case .prePullCancel:
             clearQuickSwitchPreDim()
         case .began:
-            // The touch-down point: the finger's height
-            // on this beat minus the travel it took to
-            // get here. The ribbon's placement is
-            // calibrated off it (see beginQuickSwitch).
-            beginQuickSwitch(touchStartY: touchY - travel.y)
+            beginQuickSwitch()
             // The same event's travel already counts
             // (Ann 2026-11-30: no jump at the lock — the
             // ribbon picks up from the distance the
@@ -1007,7 +1003,7 @@ class AppInfoProvider {
         quickSwitchLastStep = step
     }
 
-    private func beginQuickSwitch(touchStartY: CGFloat) {
+    private func beginQuickSwitch() {
         guard quickSwitchView == nil,
               let handle = hiddenHandle,
               let parent = handle.superview,
@@ -1057,33 +1053,20 @@ class AppInfoProvider {
         strip.iconSize = adaptiveIconSize
         strip.isOnRightSide = handle.isOnRightSide
         strip.items = stops.map { LCDockQuickSwitchView.Item(name: $0.name, icon: nil) }
-        // The ribbon is placed by its START stop, not
-        // its middle: the start slot lands exactly one
-        // pitch above the point where her finger
-        // touched down, and since the slide then moves
-        // the glass and the finger by the same travel,
-        // the glass rides one slot above her fingertip
-        // for the whole session — the text loupe's
-        // trick, completed (Ann 2026-12-06). The fixed
-        // 30pt rise over the handle's centre that stood
-        // here before (2026-11-30, the first half of
-        // her A+B fix) only cleared her thumb when the
-        // current app happened to sit mid-list; the
-        // calibration is exact wherever it sits. The
-        // column itself is unchanged — same slots,
-        // same order, same 1:1 slide, same release
-        // rules; only the anchor moved. Clamped so the
-        // whole column always fits on screen (the
+        // The ribbon rides 30pt above the handle,
+        // clamped so the whole column always fits on
+        // screen even when the handle is parked near a
+        // corner. The rise is the loupe's trick (Ann
+        // 2026-11-30: the selected icon sat under her
+        // thumb and she could not see it) — one half
+        // of her A+B fix; the other half is the
+        // column's inward rest inside the strip. The
         // half-span is the full column's now that every
-        // stop shows, Ann 2026-12-05); when a long
-        // column fills the screen the clamp wins and
-        // the offset lands wherever it lands — there
-        // the start slot is far from the finger anyway.
+        // stop shows (Ann 2026-12-05), so a long ribbon
+        // centres itself instead of running off an end,
+        // while a short one still rides near the handle.
         let halfSpan = strip.slotPitch * CGFloat(stops.count - 1) / 2
-        let centerIndex = Double(stops.count - 1) / 2
-        let startSlotY = touchStartY - strip.slotPitch
-        let desiredCenterY = startSlotY - CGFloat(Double(start) - centerIndex) * strip.slotPitch
-        strip.centerY = min(max(desiredCenterY, parent.safeAreaInsets.top + halfSpan),
+        strip.centerY = min(max(handle.center.y - 30, parent.safeAreaInsets.top + halfSpan),
                             parent.bounds.height - parent.safeAreaInsets.bottom - halfSpan)
         // Icons: the dock's cache first (a running app
         // has almost always rendered in the dock
@@ -1321,8 +1304,8 @@ class AppInfoProvider {
         handle.onPullOpen = { [weak self] phase, inward in
             self?.handlePullOpen(phase: phase, inward: inward)
         }
-        handle.onQuickSwitch = { [weak self] phase, travel, velocity, touchY in
-            self?.handleQuickSwitch(phase: phase, travel: travel, velocity: velocity, touchY: touchY)
+        handle.onQuickSwitch = { [weak self] phase, travel, velocity in
+            self?.handleQuickSwitch(phase: phase, travel: travel, velocity: velocity)
         }
         handle.onMoveEnd = { [weak self] centerY, isOnRightSide in self?.moveHiddenDock(centerY: centerY, isOnRightSide: isOnRightSide) }
         hiddenHandle = handle
@@ -3198,11 +3181,8 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     /// The quick switcher's session, driven by the pan
     /// once it locks to an inward pull: began / changed /
     /// ended / cancelled, carrying the finger's travel
-    /// from its drag start, at the end its velocity, and
-    /// on every beat the finger's current height in the
-    /// superview — the manager calibrates the ribbon's
-    /// placement off the touch-down point it implies.
-    var onQuickSwitch: ((LCQuickSwitchPhase, CGPoint, CGPoint, CGFloat) -> Void)?
+    /// from its drag start and, at the end, its velocity.
+    var onQuickSwitch: ((LCQuickSwitchPhase, CGPoint, CGPoint) -> Void)?
     /// Side-swipe quick switch (Ann 2026-11-30, revived
     /// 2026-12-05), fed by the manager from the Settings
     /// switch: on, an inward drag on the handle is a
@@ -3683,16 +3663,16 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                 // never moving over a dead stage.
                 if inward > 0 {
                     dragPrePullSent = true
-                    onQuickSwitch?(.prePull, translation, .zero, gesture.location(in: superview).y)
+                    onQuickSwitch?(.prePull, translation, .zero)
                 }
                 if inward >= 6, inward > vertical {
                     dragMode = 3
                     dragPrePullSent = false
-                    onQuickSwitch?(.began, translation, .zero, gesture.location(in: superview).y)
+                    onQuickSwitch?(.began, translation, .zero)
                 } else if vertical >= 8, vertical > inward * 1.2 {
                     if dragPrePullSent {
                         dragPrePullSent = false
-                        onQuickSwitch?(.prePullCancel, translation, .zero, gesture.location(in: superview).y)
+                        onQuickSwitch?(.prePullCancel, translation, .zero)
                     }
                     beginMoveDrag()
                 }
@@ -3758,12 +3738,12 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                 // stands — the spent travel becomes the
                 // move's base, so the handle does not jump.
                 if inward < 24, vertical > 38, vertical > inward * 1.4 {
-                    onQuickSwitch?(.cancelled, translation, .zero, gesture.location(in: superview).y)
+                    onQuickSwitch?(.cancelled, translation, .zero)
                     dragBase = translation
                     dragStartCenter = center
                     beginMoveDrag()
                 } else {
-                    onQuickSwitch?(.changed, translation, .zero, gesture.location(in: superview).y)
+                    onQuickSwitch?(.changed, translation, .zero)
                 }
             }
             if dragMode == 3, !sideSwipeEnabled {
@@ -3827,8 +3807,7 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                 // decides from the final travel and the
                 // flick's velocity.
                 onQuickSwitch?(gesture.state == .ended ? .ended : .cancelled,
-                               translation, gesture.velocity(in: superview),
-                               gesture.location(in: superview).y)
+                               translation, gesture.velocity(in: superview))
             } else if dragMode == 3 {
                 // Released short of the full travel: the
                 // peek retracts, nothing opens.
@@ -3839,7 +3818,7 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                 // The drag died still undecided, leaning
                 // inward: the pre-veil goes back.
                 dragPrePullSent = false
-                onQuickSwitch?(.prePullCancel, translation, .zero, gesture.location(in: superview).y)
+                onQuickSwitch?(.prePullCancel, translation, .zero)
             } else if pullPeekSent {
                 // The drag died still undecided, leaning
                 // inward: the peek goes back.
