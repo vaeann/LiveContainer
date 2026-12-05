@@ -239,19 +239,34 @@ struct SideStoreIntentCaller {
     // own altstoreSharedDirectory) and report the fields back over XPC.
     @objc(performCellularWorkflowForRealWithIdentifier:mangledTypeName:continuation:nonce:server:)
     func performCellularWorkflowForReal(identifier: String, mangledTypeName: String, continuation: String, nonce: String, server: any RefreshServer) {
+        // 临时取证（刷新全部工作流版，与 RefreshTrace 同批删）。
+        let traceRefresh = identifier == "RefreshAllAppsWorkflowIntent"
+        if traceRefresh {
+            RefreshTrace.log("workflow-refresh-guest-start")
+        }
         Task {
             CellularWorkflowSharedFiles.writePending(continuation: continuation, nonce: nonce)
             CellularWorkflowSharedFiles.removeResultNote()
             do {
                 try await SideStoreIntentCaller.shared.performCellularWorkflowIntentDirect(mangledTypeName: mangledTypeName)
             } catch {
+                if traceRefresh {
+                    let nsError = error as NSError
+                    RefreshTrace.log("workflow-refresh-guest-error", ["error": "\(nsError.domain):\(nsError.code)"])
+                }
                 server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: error.localizedDescription)
                 return
             }
 
             guard let result = CellularWorkflowSharedFiles.readResultNote(nonce: nonce) else {
+                if traceRefresh {
+                    RefreshTrace.log("workflow-refresh-guest-error", ["error": "no-result-note"])
+                }
                 server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: "SideStore 的工作流动作没有返回结果。")
                 return
+            }
+            if traceRefresh {
+                RefreshTrace.log("workflow-refresh-guest-done", ["finished": result.finished ? "true" : "false"])
             }
             server.finishCellularWorkflow(withContinuation: result.continuation, cellularEnabled: result.cellularEnabled, finished: result.finished, boolValue: result.boolValue, error: nil)
         }

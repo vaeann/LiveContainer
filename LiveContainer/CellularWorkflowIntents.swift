@@ -202,3 +202,35 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
         }
     }
 }
+
+// MARK: - 刷新全部应用（工作流版）代理口
+//
+// Ann 2026-12-05 拍板：上游「刷新所有应用」的长链在二合一冷启动
+// 下一直死，改走工作流转发通道（与上面四口同一条路，已验冷跑）。
+// SS 侧真口 RefreshAllAppsWorkflowIntent 在 guest 里直接跑完整条
+// 刷新管线，结果与错误经纸条/抛错回带。本口只管露面与组装对话
+// 文案；与四口不同，这里不做降级兜底——刷新失败就该把原文报错
+// 给快捷指令看（没有「蜂窝数据忘开」那种安全顾虑）。
+
+@available(iOS 17.0, *)
+struct RefreshAllAppsWorkflowIntent: AppIntent
+{
+    static var title: LocalizedStringResource = "刷新全部应用（工作流）"
+    static var description = IntentDescription("刷新你侧载的应用，防止它们过期。走蜂窝续签工作流同款通道，冷启动可用。")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog
+    {
+        do {
+            _ = try await performCellularWorkflowIntent(identifier: "RefreshAllAppsWorkflowIntent", mangledTypeName: "9SideStore28RefreshAllAppsWorkflowIntentV", continuation: "")
+            return .result(dialog: "已刷新全部应用。")
+        } catch {
+            // 转发看门狗的原文案写的是蜂窝工作流，换成刷新口径再抛；
+            // 其余错误（guest 回带的管线原文等）原样透传。
+            if isCellularWorkflowTimeout(error) {
+                throw NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "刷新全部应用超时：内置 SideStore 未在合理时间内完成刷新。"])
+            }
+            throw error
+        }
+    }
+}

@@ -121,6 +121,11 @@ public struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Pr
 
 @available(iOS 17.0, *)
 public func performCellularWorkflowIntent(identifier: String, mangledTypeName: String, continuation: String) async throws -> CellularWorkflowForwardResult {
+    // 临时取证（刷新全部工作流版，与 RefreshTrace 同批删）：新路
+    // 首轮真机测试时，入口与模式要能在保活日志里看到。
+    if identifier == "RefreshAllAppsWorkflowIntent" {
+        RefreshTrace.log("workflow-refresh-perform", ["mode": UserDefaults.isSideStore() ? "in-process" : "forward"])
+    }
     if UserDefaults.isSideStore() {
         return try await SideStoreIntentCaller.shared.callCellularWorkflowIntent(identifier: identifier, mangledTypeName: mangledTypeName, continuation: continuation)
     } else {
