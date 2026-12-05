@@ -1612,7 +1612,7 @@ class AppInfoProvider {
     }
 }
 
-// MARK: - Single-task handle (built-in SideStore takeover)
+// MARK: - Single-task handle (classic guests)
 
 /// A passthrough window for the single-task handle: it may
 /// only ever catch a touch that lands on the handle itself;
@@ -1658,29 +1658,38 @@ private final class LCSingleTaskHandleRootController: UIViewController {
     }
 }
 
-/// The keeper of the handle shown while the built-in
-/// SideStore runs as a single-task takeover (Ann
-/// 2026-12-05). It is the SAME handle view as the
-/// multitask dock's — same look, breathing grip, idle dim,
-/// drag and edge snap — but living in its own window (see
-/// LCSingleTaskHandleWindow) and carrying ONE job, because
-/// single-task has no multitask to summon: a tap goes back
-/// to the LC home. The pull stays unwired (a pull has
-/// nothing to open) and there is no long press. Its spot
-/// follows the dock handle's memory rule: it starts at the
-/// right edge, centered, and a dragged spot is kept for
-/// the rest of the run. It carries the dock manager's
-/// iOS 16 availability because placeHandle reads the
-/// manager's metrics — the same boundary the handle view
-/// itself predates, which is why the manager feeds the
-/// handle its values instead of the other way round.
+/// The keeper of the handle shown while a classic
+/// single-task guest is on screen (Ann 2026-12-05) — the
+/// built-in SideStore in takeover, or any app launched
+/// classic from the home list. It is the SAME handle view
+/// as the multitask dock's — same look, breathing grip,
+/// idle dim, drag and edge snap — but living in its own
+/// window (see LCSingleTaskHandleWindow) and carrying ONE
+/// job, because single-task has no multitask to summon: a
+/// tap goes back to the LC home (the same process
+/// relaunch the escape button uses). The pull stays
+/// unwired (a pull has nothing to open) and there is no
+/// long press. Its spot follows the dock handle's memory
+/// rule: it starts at the right edge, centered, and a
+/// dragged spot is kept for the rest of the run. It
+/// carries the dock manager's iOS 16 availability because
+/// placeHandle reads the manager's metrics — the same
+/// boundary the handle view itself predates, which is why
+/// the manager feeds the handle its values instead of the
+/// other way round. Triggers: the SideStore hooks call
+/// bootstrap when SS's Apps page loads, and LCBootstrap
+/// calls it when a classic guest's first window becomes
+/// key; both are idempotent. Multitask and service guests
+/// never reach it — they run in the LiveProcess extension
+/// process, where this class does not exist.
 @objc(LCSingleTaskHandleKeeper)
 @available(iOS 16.0, *)
 final class LCSingleTaskHandleKeeper: NSObject {
-    /// The hooks' entry point (SideStoreHooks, takeover
-    /// only): SideStore's Apps page just loaded, so the
-    /// takeover's UI is alive. The hooks soft-link this by
-    /// class name; a missing class is a silent no-op there.
+    /// Entry point for the triggers (SideStoreHooks when
+    /// SS's Apps page loads; LCBootstrap when a classic
+    /// guest's first window becomes key). The callers
+    /// soft-link this by class name; a missing class is a
+    /// silent no-op there.
     @objc static func bootstrapSingleTaskHandle() {
         shared.bootstrap()
     }

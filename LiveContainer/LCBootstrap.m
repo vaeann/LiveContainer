@@ -756,6 +756,33 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         return appError;
     }
 
+    // Single-task handle (Ann 2026-12-05): a classic guest
+    // runs in this main process, so the handle's keeper can
+    // live here too — one shot, when the guest's first window
+    // becomes key. LiveProcess guests (multitask, service)
+    // never take this branch: isLiveProcess is true there, and
+    // the keeper class does not exist in that process. LC's own
+    // home never calls invokeAppMain, so the handle cannot
+    // appear over the home screen. The keeper soft-links by
+    // class name; a missing class is a silent no-op.
+    if (!isLiveProcess) {
+        __block id handleObserver = nil;
+        handleObserver = [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification
+                                                                         object:nil
+                                                                          queue:NSOperationQueue.mainQueue
+                                                                     usingBlock:^(NSNotification *note) {
+            [NSNotificationCenter.defaultCenter removeObserver:handleObserver];
+            Class keeperClass = NSClassFromString(@"LCSingleTaskHandleKeeper");
+            SEL keeperSelector = NSSelectorFromString(@"bootstrapSingleTaskHandle");
+            IMP keeperImp = keeperClass ? [keeperClass methodForSelector:keeperSelector] : NULL;
+            NSLog(@"[SingleTaskHandle] key-window trigger: keeper class %@, imp %@",
+                  keeperClass ? @"found" : @"MISSING", keeperImp ? @"found" : @"MISSING");
+            if (keeperImp) {
+                ((void (*)(id, SEL))keeperImp)(keeperClass, keeperSelector);
+            }
+        }];
+    }
+
     // Go!
     NSLog(@"[LCBootstrap] jumping to main %p", appMain);
     int ret;
