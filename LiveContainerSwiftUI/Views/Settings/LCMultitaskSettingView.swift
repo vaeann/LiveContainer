@@ -20,6 +20,9 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 80
     @AppStorage("LCBreathingLightColor", store: LCUtils.appGroupUserDefault) var breathingLightColorRaw: String = LCBreathingLightColor.standard.rawValue
     @AppStorage("LCDockIconPopMode", store: LCUtils.appGroupUserDefault) var iconPopMode = 0
+    // Default ON (Ann 2026-12-05): the ribbon is the
+    // pull's behavior now, so the switch turns it off.
+    @AppStorage("LCSideSwipeQuickSwitch", store: LCUtils.appGroupUserDefault) var sideSwipeQuickSwitch = true
     @State private var showBreathingColorPicker = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
@@ -129,6 +132,17 @@ struct LCMultitaskSettingView: View {
                     Text("lc.settings.dockIconPop.off".loc).tag(2)
                 } label: {
                     Text("lc.settings.dockIconPop".loc)
+                }
+                // Side-swipe quick switch (Ann 2026-11-30,
+                // revived 2026-12-05): with it on, an
+                // inward drag on the hidden handle pulls
+                // the quick-switch ribbon out under the
+                // finger; off, the pull expands the dock
+                // as it does without the ribbon. The
+                // manager reads the same key and feeds
+                // the handle.
+                Toggle(isOn: $sideSwipeQuickSwitch) {
+                    Text("lc.settings.sideSwipeQuickSwitch".loc)
                 }
             }
 
