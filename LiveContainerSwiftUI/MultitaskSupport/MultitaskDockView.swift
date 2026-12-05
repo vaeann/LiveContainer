@@ -4088,7 +4088,7 @@ private final class LCDockQuickSwitchView: UIView {
         let centerIndex = Double(itemViews.count - 1) / 2
         for (index, container) in itemViews.enumerated() {
             let d = Double(index) - newPosition
-            let scale = 0.70 + 0.65 * exp(-(d * d) / 0.98)
+            let scale = 0.68 + 0.67 * exp(-(d * d) / 0.98)
             let inward = 12 * exp(-(d * d) / 1.62)
             let size = baseIcon * CGFloat(scale)
             container.bounds = CGRect(x: 0, y: 0, width: size, height: size)
