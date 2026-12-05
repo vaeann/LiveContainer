@@ -561,6 +561,18 @@ class AppInfoProvider {
     /// reaching the end is what commits the open.
     private var handlePullTravel: CGFloat { 48 }
 
+    /// The two-stage pull's second line (Ann 2026-12-05):
+    /// a pull that opens the dock at 48 and keeps going
+    /// to here turns into the swipe home. Far enough past
+    /// the open that an ordinary expand never strays
+    /// across it, near enough to reach without lifting.
+    private var handlePullHomeTravel: CGFloat { 110 }
+
+    /// Crown-tick feedback for the pull's home commit —
+    /// the same selection tick the single-task keeper
+    /// gives at its commit (Ann 2026-12-05: 表冠那种震动).
+    private let pullHomeFeedback = UISelectionFeedbackGenerator()
+
     /// The handle's tap: the dock slides in over it.
     private func handleHandleTap() {
         expandDockFromHidden()
@@ -578,13 +590,30 @@ class AppInfoProvider {
         case .began:
             // The lock itself changes nothing on stage;
             // the .changed reports drive the reveal.
-            break
+            pullHomeFeedback.prepare()
         case .changed:
             updatePull(progress: min(max(inward / handlePullTravel, 0), 1))
         case .ended:
             commitPull()
         case .cancelled:
             retractPull()
+        case .beyond:
+            pullHomeFromPull()
+        }
+    }
+
+    /// The pull's home stage: the dock already opened at
+    /// the first line and the same drag crossed the
+    /// second — one crown tick, then exactly the dock's
+    /// Home button tap: minimize every window (the LC
+    /// home comes to front) and collapse the dock back
+    /// to its handle. Nothing is closed; the guests stay
+    /// alive minimized, as the Home button leaves them.
+    private func pullHomeFromPull() {
+        pullHomeFeedback.selectionChanged()
+        minimizeAllWindows()
+        if !isCollapsed {
+            toggleDockCollapse()
         }
     }
 
@@ -782,6 +811,7 @@ class AppInfoProvider {
         handle.dragVerticalMargin = Constants.dockVerticalMargin
         handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
         handle.pullOpenTravel = handlePullTravel
+        handle.pullHomeTravel = handlePullHomeTravel
         let handleHeight = collapsedDockHeight(for: dockWidth)
         let handleWidth = LCHiddenDockHandleView.handleWidth(forDockWidth: dockWidth)
         handle.pillWidth = handleWidth
@@ -1788,6 +1818,11 @@ final class LCSingleTaskHandleKeeper: NSObject {
                 handle.transform = .identity
                 self.pullFeedback.selectionChanged()
                 self.goHome()
+            case .beyond:
+                // The keeper sets no home travel, so this
+                // beat can never fire for it; it exists
+                // only to keep the switch exhaustive.
+                break
             case .cancelled:
                 UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                     handle.transform = .identity
@@ -2620,6 +2655,12 @@ enum LCHandlePullPhase {
     /// The pull died short, or converted to a move:
     /// retract whatever the lean had shown.
     case cancelled
+    /// The SAME drag kept pulling past a second, farther
+    /// line (pullHomeTravel) after the open already
+    /// committed: the two-stage pull's home stage (Ann
+    /// 2026-12-05). Fired once per drag, only when the
+    /// consumer set a home travel.
+    case beyond
 }
 
 private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate {
@@ -2865,6 +2906,14 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     /// by the manager like the drag margin: this view
     /// predates the multitask availability boundary.
     var pullOpenTravel: CGFloat = 48
+    /// The two-stage pull's second line: how far in the
+    /// same drag must reach AFTER the open committed for
+    /// the .beyond beat. Nil (the single-task keeper)
+    /// disables the second stage entirely — the spent
+    /// drag stays spent, exactly as before.
+    var pullHomeTravel: CGFloat?
+    /// Whether this drag already fired its .beyond.
+    private var pullHomeFired = false
     /// The travel a converted drag (pull turned move)
     /// had already spent when it changed its mind: the
     /// move math runs on the travel past this point, so
@@ -3090,6 +3139,7 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
             dragBase = .zero
             dragMode = 0
             pullPeekSent = false
+            pullHomeFired = false
         case .changed:
             if dragMode == 0 {
                 // The direction lock (Ann 2026-11-30,
@@ -3158,8 +3208,21 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                         // the handle nor selects anything.
                         dragMode = 4
                         onPullOpen?(.ended, inward)
+                        // A fast pull can cross both lines
+                        // in a single event: the home stage
+                        // fires in the same pass, right
+                        // after the open it follows.
+                        firePullHomeIfCrossed(inward)
                     }
                 }
+            }
+            if dragMode == 4 {
+                // Stage two of the pull: the open already
+                // committed, but the drag lives on — if
+                // it reaches the home line, report the
+                // .beyond beat (once). Nothing else in a
+                // spent drag reports.
+                firePullHomeIfCrossed(inward)
             }
             if dragMode == 2, let superview {
                 let move = CGPoint(x: translation.x - dragBase.x, y: translation.y - dragBase.y)
@@ -3193,6 +3256,17 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         default:
             break
         }
+    }
+
+    /// The two-stage pull's home beat, shared by the
+    /// commit pass and the spent drag's continued travel:
+    /// fires .beyond once when the inward travel reaches
+    /// pullHomeTravel. A nil home travel (the single-task
+    /// keeper, whose open IS its home) never fires.
+    private func firePullHomeIfCrossed(_ inward: CGFloat) {
+        guard let pullHomeTravel, !pullHomeFired, inward >= pullHomeTravel else { return }
+        pullHomeFired = true
+        onPullOpen?(.beyond, inward)
     }
 
     private func beginMoveDrag() {
