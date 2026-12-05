@@ -1647,6 +1647,15 @@ private final class LCSingleTaskHandleRootController: UIViewController {
             self.onSizeChange?()
         }
     }
+    /// Layout is the first moment the window's real bounds
+    /// are certain; the keeper re-plants on it (its first
+    /// placement can otherwise race a not-yet-sized window
+    /// and park the handle off-screen for good — one of the
+    /// suspects for 338's silent no-show).
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        onSizeChange?()
+    }
 }
 
 /// The keeper of the handle shown while the built-in
@@ -1710,7 +1719,10 @@ final class LCSingleTaskHandleKeeper: NSObject {
             // depending on any of the guest's own window
             // notifications.
             retryCount += 1
-            guard retryCount <= 40 else { return }
+            if retryCount > 40 {
+                NSLog("[SingleTaskHandle] tryAttach gave up: no foreground-active scene after 40 retries")
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 self?.tryAttach()
             }
@@ -1718,8 +1730,12 @@ final class LCSingleTaskHandleKeeper: NSObject {
         }
 
         let window = LCSingleTaskHandleWindow(windowScene: scene)
-        // Above the guest's normal windows, below alerts.
-        window.windowLevel = .normal + 1
+        // Above everything the app itself puts up (the
+        // takeover surface and its windows), below system
+        // alerts: .normal + 1 lost to whatever the takeover
+        // stacks above normal — one of the suspects for
+        // 338's silent no-show.
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue - 1)
         window.backgroundColor = .clear
         let root = LCSingleTaskHandleRootController()
         root.view.backgroundColor = .clear
@@ -1742,6 +1758,8 @@ final class LCSingleTaskHandleKeeper: NSObject {
         placeHandle()
         window.isHidden = false
         handle.fadeIn()
+        NSLog("[SingleTaskHandle] attached: window bounds %@, handle frame %@",
+              NSStringFromCGRect(window.bounds), NSStringFromCGRect(handle.frame))
     }
 
     /// Plant the handle at its remembered spot, mirroring
@@ -1771,6 +1789,10 @@ final class LCSingleTaskHandleKeeper: NSObject {
         let x = isOnRightSide ? bounds.width - handleWidth : 0
         handle.frame = CGRect(x: x, y: y, width: handleWidth, height: frameHeight)
         handle.setNeedsLayout()
+        if !bounds.intersects(handle.frame) && bounds.width > 0 {
+            NSLog("[SingleTaskHandle] placeHandle parked the handle fully outside the window: frame %@ in bounds %@",
+                  NSStringFromCGRect(handle.frame), NSStringFromCGRect(bounds))
+        }
     }
 
     /// The tap's one job: back to the LC home — the same
