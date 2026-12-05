@@ -164,6 +164,13 @@ class AppInfoProvider {
     /// the last one before everything went home: the handle's
     /// long press jumps back to it.
     var previousAppUUID: String?
+    /// App UUIDs ordered by most recent fronting,
+    /// newest first: the quick-switch ribbon's order
+    /// (Ann 2026-12-06). Maintained beside
+    /// previousAppUUID in updateStatusBarFix();
+    /// entries for closed apps are pruned when the
+    /// ribbon is built.
+    var appRecencyOrder: [String] = []
 
     @objc public var windowHostingView = VirtualWindowsHostView()
 
@@ -775,9 +782,12 @@ class AppInfoProvider {
     /// whole stage veils over (a fifth-dark dim, or
     /// frosted glass when her switch is on); sliding
     /// steps the
-    /// highlight through the dock's own order with Home
-    /// as the last stop; releasing fully pulled-in
-    /// switches to the highlighted stop. The long-press
+    /// highlight through the ribbon's own order —
+    /// Home at the top, then the apps by recency
+    /// (Ann 2026-12-06; it stepped through the dock's
+    /// open order with Home last before that);
+    /// releasing fully pulled-in switches to the
+    /// highlighted stop. The long-press
     /// summon it first shipped with was hers to cancel
     /// an hour later — press-and-hold read unfluent
     /// next to one unbroken slide.
@@ -932,6 +942,11 @@ class AppInfoProvider {
         // pulling back out retracts them the same way.
         strip.setReveal(progress)
         scrubQuickSwitchVeil(quickSwitchDim, animator: quickSwitchDimAnimator, progress: progress)
+        // The handle fades with the pull (Ann
+        // 2026-12-06): out as the ribbon comes in,
+        // back as it retreats — the same progress
+        // drives both, in both directions.
+        hiddenHandle?.alpha = 0.85 * (1 - progress)
         // The glass now travels with the finger over
         // the fixed icons (Ann 2026-12-05), so the
         // gearing is the ribbon's own pitch: one stop
@@ -1008,19 +1023,29 @@ class AppInfoProvider {
               let handle = hiddenHandle,
               let parent = handle.superview,
               !apps.isEmpty else { return }
-        // The ribbon's order IS the expanded dock's
-        // order (the apps array only ever appends and
-        // removes; switching never reorders it), with
-        // Home appended as the last stop.
-        let stops: [(uuid: String?, name: String)] = apps.map { ($0.appUUID, $0.appName) }
-            + [(nil, "lc.multitask.quickSwitchHome".loc)]
+        // The ribbon's order (Ann 2026-12-06): Home
+        // rides at the TOP, then the apps in
+        // most-recently-used order, the app in front
+        // first. Recency is tracked on every front
+        // change; apps that have never been in front
+        // keep their array order at the tail, and
+        // entries for closed apps drop out here. (The
+        // expanded dock keeps its own open order —
+        // only the ribbon sorts by recency.)
+        let byUUID = Dictionary(uniqueKeysWithValues: apps.map { ($0.appUUID, $0) })
+        var orderedApps = appRecencyOrder.compactMap { byUUID[$0] }
+        let seen = Set(orderedApps.map { $0.appUUID })
+        orderedApps += apps.filter { !seen.contains($0.appUUID) }
+        let stops: [(uuid: String?, name: String)] = [(nil, "lc.multitask.quickSwitchHome".loc)]
+            + orderedApps.map { ($0.appUUID, $0.appName) }
         quickSwitchStops = stops
         // The starting stop: the app in front; from
         // Home, the one most recently in front (the
-        // tracked previous app); else the first stop.
-        let start = frontAppUUID.flatMap { uuid in apps.firstIndex { $0.appUUID == uuid } }
-            ?? previousAppUUID.flatMap { uuid in apps.firstIndex { $0.appUUID == uuid } }
-            ?? 0
+        // tracked previous app); else the first app.
+        // Home at index 0 shifts every app stop by one.
+        let startApp = frontAppUUID ?? previousAppUUID
+        let start = startApp.flatMap { uuid in orderedApps.firstIndex { $0.appUUID == uuid } }
+            .map { $0 + 1 } ?? 1
         quickSwitchStartIndex = start
         quickSwitchPosition = Double(start)
         quickSwitchLastStep = start
@@ -1073,21 +1098,21 @@ class AppInfoProvider {
         // already); misses load the way the dock loads
         // them and land when they land.
         let darkIcon = LCUtils.appGroupUserDefault.bool(forKey: "darkModeIcon")
-        for (index, app) in apps.enumerated() {
+        for (index, app) in orderedApps.enumerated() {
             let cacheKey = "\(app.appName)_\(app.appUUID)"
             if let icon = IconCacheManager.shared.getIcon(for: cacheKey) {
-                strip.setIcon(icon, at: index)
+                strip.setIcon(icon, at: index + 1)
             } else if let info = app.appInfo {
                 DispatchQueue.global(qos: .userInitiated).async {
                     let icon = info.iconIsDarkIcon(darkIcon)
                     if let icon { IconCacheManager.shared.setIcon(icon, for: cacheKey) }
                     DispatchQueue.main.async { [weak strip] in
-                        strip?.setIcon(icon, at: index)
+                        strip?.setIcon(icon, at: index + 1)
                     }
                 }
             }
         }
-        strip.setIcon(Self.quickSwitchHomeIcon(size: adaptiveIconSize), at: stops.count - 1)
+        strip.setIcon(Self.quickSwitchHomeIcon(size: adaptiveIconSize), at: 0)
         parent.addSubview(strip)
         parent.bringSubviewToFront(handle)
         quickSwitchView = strip
@@ -1162,6 +1187,11 @@ class AppInfoProvider {
             parent.bringSubviewToFront(handle)
         }
         scrubQuickSwitchVeil(quickSwitchPreDim, animator: quickSwitchPreDimAnimator, progress: progress)
+        // The handle starts fading with the pre-pull
+        // too (Ann 2026-12-06) — the same formula
+        // updateQuickSwitch continues with, so the
+        // handoff between the two has no jump.
+        handle.alpha = 0.85 * (1 - progress)
     }
 
     private func clearQuickSwitchPreDim() {
@@ -1169,8 +1199,10 @@ class AppInfoProvider {
         quickSwitchPreDim = nil
         let animator = quickSwitchPreDimAnimator
         quickSwitchPreDimAnimator = nil
+        let handle = hiddenHandle
         UIView.animate(withDuration: 0.15, animations: {
             dim.alpha = 0
+            handle?.alpha = 0.85
         }, completion: { _ in
             animator?.stopAnimation(true)
             dim.removeFromSuperview()
@@ -1188,9 +1220,13 @@ class AppInfoProvider {
         quickSwitchStops = []
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
+        let handle = hiddenHandle
         UIView.animate(withDuration: 0.18, animations: {
             strip.setReveal(0)
             dim?.alpha = 0
+            // The handle fades back in as the ribbon
+            // retreats (Ann 2026-12-06).
+            handle?.alpha = 0.85
         }, completion: { _ in
             strip.removeFromSuperview()
             dimAnimator?.stopAnimation(true)
@@ -1227,11 +1263,15 @@ class AppInfoProvider {
         // distance left to close.
         let closingSpeed = -inwardVelocity / quickSwitchPullTravel
         let springVelocity = min(max(closingSpeed / progress, -3), 3)
+        let handle = hiddenHandle
         UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.85,
                        initialSpringVelocity: springVelocity,
                        options: [.beginFromCurrentState, .allowUserInteraction], animations: {
             strip.setReveal(0)
             dim?.alpha = 0
+            // The handle fades back in with the
+            // retreat (Ann 2026-12-06).
+            handle?.alpha = 0.85
         }, completion: { _ in
             strip.removeFromSuperview()
             dimAnimator?.stopAnimation(true)
@@ -2119,6 +2159,13 @@ class AppInfoProvider {
             // front.
             if let leaving = frontAppUUID {
                 previousAppUUID = leaving
+            }
+            if let frontUUID {
+                // Recency for the ribbon's order: the
+                // app coming to the front becomes the
+                // most recently used one.
+                appRecencyOrder.removeAll { $0 == frontUUID }
+                appRecencyOrder.insert(frontUUID, at: 0)
             }
             frontAppUUID = frontUUID
         }
