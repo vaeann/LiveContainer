@@ -117,12 +117,6 @@ void SideStoreMyAppsViewController_hook_viewDidload(UICollectionViewController* 
     Class keeperClass = NSClassFromString(@"LCSingleTaskHandleKeeper");
     SEL keeperSelector = NSSelectorFromString(@"bootstrapSingleTaskHandle");
     IMP keeperImp = keeperClass ? [keeperClass methodForSelector:keeperSelector] : NULL;
-    // The keeper's first shipped cut failed silently on
-    // device (338: escape button present, handle never
-    // appeared) — leave a trace of this hand-off so the
-    // next failure names its step instead of vanishing.
-    NSLog(@"[SingleTaskHandle] hook: keeper class %@, imp %@",
-          keeperClass ? @"found" : @"MISSING", keeperImp ? @"found" : @"MISSING");
     if (keeperImp) {
         ((void (*)(id, SEL))keeperImp)(keeperClass, keeperSelector);
     }

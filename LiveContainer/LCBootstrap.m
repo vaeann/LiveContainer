@@ -791,9 +791,10 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         // lcMainBundle for the same reason.
         NSString *handleUIPath = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"];
         void *handleUIHandle = dlopen(handleUIPath.UTF8String, RTLD_LAZY);
-        if (handleUIHandle) {
-            NSLog(@"[SingleTaskHandle] UI framework load for guest: ok");
-        } else {
+        if (!handleUIHandle) {
+            // Failure-only trace: success is the expected path
+            // (device-proven on 343), but if a future change
+            // breaks the load again, this names the reason.
             NSLog(@"[SingleTaskHandle] UI framework load for guest: FAILED (%s)", dlerror());
         }
         __block id handleObserver = nil;
@@ -805,8 +806,6 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
             Class keeperClass = NSClassFromString(@"LCSingleTaskHandleKeeper");
             SEL keeperSelector = NSSelectorFromString(@"bootstrapSingleTaskHandle");
             IMP keeperImp = keeperClass ? [keeperClass methodForSelector:keeperSelector] : NULL;
-            NSLog(@"[SingleTaskHandle] key-window trigger: keeper class %@, imp %@",
-                  keeperClass ? @"found" : @"MISSING", keeperImp ? @"found" : @"MISSING");
             if (keeperImp) {
                 ((void (*)(id, SEL))keeperImp)(keeperClass, keeperSelector);
             }
