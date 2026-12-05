@@ -1710,6 +1710,12 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// Terminal: the handle was tapped home. This process
     /// run is ending anyway; never raise it again.
     private var isDismissed = false
+    /// Crown-tick feedback for the pull-to-home commit:
+    /// the selection generator's tick is the closest the
+    /// phone has to the Watch crown's detent click (Ann
+    /// 2026-12-05: 要表冠那种震动). Prepared when a pull
+    /// begins so the tick lands without latency.
+    private let pullFeedback = UISelectionFeedbackGenerator()
 
     private func bootstrap() {
         DispatchQueue.main.async { [weak self] in
@@ -1760,9 +1766,34 @@ final class LCSingleTaskHandleKeeper: NSObject {
             self.isOnRightSide = isOnRightSide
             self.centerYRatio = centerY / window.bounds.height
         }
-        // No onPullOpen: the pull phases land on a nil
-        // callback and the handle simply stays — a pull
-        // has nothing to open in single-task.
+        // The pull is the swipe home (Ann 2026-12-05): the
+        // same gesture that expands the dock in multitask
+        // (same 48pt travel) takes a single-task guest back
+        // to the LC home. During the pull the handle leans
+        // inward a fraction of the travel (a rubber band,
+        // so the finger feels the gesture being answered);
+        // at the full travel the view commits (.ended) —
+        // one crown tick and home. A pull released short
+        // (.cancelled) springs the handle back and nothing
+        // happens.
+        handle.onPullOpen = { [weak self] phase, inward in
+            guard let self, let handle = self.handle else { return }
+            switch phase {
+            case .began:
+                self.pullFeedback.prepare()
+            case .changed:
+                let lean = min(inward, handle.pullOpenTravel) * 0.35
+                handle.transform = CGAffineTransform(translationX: self.isOnRightSide ? -lean : lean, y: 0)
+            case .ended:
+                handle.transform = .identity
+                self.pullFeedback.selectionChanged()
+                self.goHome()
+            case .cancelled:
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+                    handle.transform = .identity
+                }
+            }
+        }
         root.view.addSubview(handle)
         handleWindow = window
         self.handle = handle
