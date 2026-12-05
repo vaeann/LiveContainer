@@ -261,15 +261,18 @@ struct SideStoreIntentCaller {
     func performRefreshForReal(identifier: String, mangledTypeName: String, server: any RefreshServer) {
         Task {
             do {
-                var obs: NSKeyValueObservation? = nil
-                try await SideStoreIntentCaller.shared.callRefreshIntent2(identifier: identifier, mangledTypeName: mangledTypeName) { progress in
-                    obs = progress.observe(\.fractionCompleted, options: [.new]) { progress, change in
-                        if let newValue = change.newValue {
-                            server.updateProgress(newValue)
-                        }
-                    }
-                }
-                obs?.invalidate()
+                // 直达，不再走 Link runner（callRefreshIntent2）：冷客人上
+                // runner 递不到 IntentHandler——刷新记录成功失败都没有、
+                // 管线根本没启动（2026-12-05 真机实验判明），且 runner 的
+                // 报错只 print 进系统日志、无从取证。照工作流四口的直达
+                // 路子（performCellularWorkflowIntentDirect，335 冷跑实测
+                // 通过）：按 mangled 名从 Swift 运行时解析 SS 的
+                // RefreshAllAppsIntent、在本进程直接 perform——与接管
+                // 模式热跑走的是同一条 callRefreshIntent。代价：runner
+                // 的进度回传没有了（server.updateProgress 不再触发），
+                // 成败照旧经 finish 回报。identifier 参数自此不用，
+                // 签名是 XPC 协议定的，留着。
+                try await SideStoreIntentCaller.shared.callRefreshIntent(mangledTypeName: mangledTypeName)
                 server.finish(nil)
             } catch {
                 server.finish(error.localizedDescription)
