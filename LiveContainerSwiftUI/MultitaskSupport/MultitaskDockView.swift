@@ -576,18 +576,6 @@ class AppInfoProvider {
     /// reaching the end is what commits the open.
     private var handlePullTravel: CGFloat { 48 }
 
-    /// The two-stage pull's second line (Ann 2026-12-05):
-    /// a pull that opens the dock at 48 and keeps going
-    /// to here turns into the swipe home. Far enough past
-    /// the open that an ordinary expand never strays
-    /// across it, near enough to reach without lifting.
-    private var handlePullHomeTravel: CGFloat { 110 }
-
-    /// Crown-tick feedback for the pull's home commit —
-    /// the same selection tick the single-task keeper
-    /// gives at its commit (Ann 2026-12-05: 表冠那种震动).
-    private let pullHomeFeedback = UISelectionFeedbackGenerator()
-
     /// The handle's tap: the dock slides in over it.
     private func handleHandleTap() {
         expandDockFromHidden()
@@ -605,30 +593,13 @@ class AppInfoProvider {
         case .began:
             // The lock itself changes nothing on stage;
             // the .changed reports drive the reveal.
-            pullHomeFeedback.prepare()
+            break
         case .changed:
             updatePull(progress: min(max(inward / handlePullTravel, 0), 1))
         case .ended:
             commitPull()
         case .cancelled:
             retractPull()
-        case .beyond:
-            pullHomeFromPull()
-        }
-    }
-
-    /// The pull's home stage: the dock already opened at
-    /// the first line and the same drag crossed the
-    /// second — one crown tick, then exactly the dock's
-    /// Home button tap: minimize every window (the LC
-    /// home comes to front) and collapse the dock back
-    /// to its handle. Nothing is closed; the guests stay
-    /// alive minimized, as the Home button leaves them.
-    private func pullHomeFromPull() {
-        pullHomeFeedback.selectionChanged()
-        minimizeAllWindows()
-        if !isCollapsed {
-            toggleDockCollapse()
         }
     }
 
@@ -822,6 +793,12 @@ class AppInfoProvider {
     private var quickSwitchPosition: Double = 0
     private var quickSwitchPastStart = false
     private var quickSwitchPastEnd = false
+    /// A home route is armed (Ann 2026-12-06): the
+    /// drag has crossed one of the three arm lines —
+    /// past the column's top end, past its bottom
+    /// end, or in past half the screen — and releasing
+    /// now goes home instead of switching.
+    private var quickSwitchHomeArmed = false
     /// The crown haptics (Ann 2026-11-30): a selection
     /// tick when the highlight steps, and a soft
     /// ratchet generator for the fine teeth in between.
@@ -896,6 +873,18 @@ class AppInfoProvider {
                 settleQuickSwitch(inwardVelocity: onRight ? -velocity.x : velocity.x)
                 return
             }
+            // Released while a home route is armed (Ann
+            // 2026-12-06): the release goes home, the
+            // same minimize the old Home stop did —
+            // never a switch, whatever the flick was
+            // heading for.
+            if quickSwitchHomeArmed {
+                dismissQuickSwitch()
+                if frontAppUUID != nil {
+                    minimizeAllWindows()
+                }
+                return
+            }
             // Flick projection (Ann 2026-11-30): a fast
             // release commits the stop the slide was
             // heading to, not just the one under the
@@ -919,16 +908,10 @@ class AppInfoProvider {
             // their icon.
             let from = quickSwitchView?.highlightRect
             dismissQuickSwitch()
-            if let uuid = stop.uuid {
+            if let uuid = stop.uuid, uuid != frontAppUUID {
                 // Releasing on the app already in front
                 // is a no-op by design.
-                if uuid != frontAppUUID {
-                    _ = bringMultitaskViewToFront(uuid: uuid, from: from)
-                }
-            } else if frontAppUUID != nil {
-                // The Home stop, released while an app is
-                // in front: same as the dock's home tile.
-                minimizeAllWindows()
+                _ = bringMultitaskViewToFront(uuid: uuid, from: from)
             }
         case .cancelled:
             settleQuickSwitch(inwardVelocity: 0)
@@ -971,6 +954,29 @@ class AppInfoProvider {
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
+        // The home routes' arming (Ann 2026-12-06):
+        // three lines, one mechanism. Past either end
+        // of the column by over half a stop, or dragged
+        // in past half the screen, the release stops
+        // meaning "switch" and means "home": the whole
+        // column fades toward gone as the drag pushes
+        // deeper past the line, one firmer tick marks
+        // the crossing, and retreating back inside the
+        // line disarms it again. Only once the ribbon
+        // is fully in — the same gate the haptics use.
+        let lastIndex = Double(quickSwitchStops.count - 1)
+        let overTop = max(0, -raw - 0.6)
+        let overBottom = max(0, raw - lastIndex - 0.6)
+        let inwardX = strip.isOnRightSide ? -Double(travel.x) : Double(travel.x)
+        let overIn = max(0, inwardX - Double(strip.bounds.width) / 2)
+        let endFade = min(max(overTop, overBottom) / 0.9, 1)
+        let inFade = min(overIn / 90, 1)
+        let armed = progress >= 1 && (overTop > 0 || overBottom > 0 || overIn > 0)
+        if armed, !quickSwitchHomeArmed {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
+        }
+        quickSwitchHomeArmed = armed
+        strip.setHomeFade(progress >= 1 ? CGFloat(max(endFade, inFade)) : 0)
         let step = Int(clamped.rounded())
         // Haptics start only once the pull is fully in
         // (Ann 2026-11-30: summoning must not vibrate —
@@ -1023,34 +1029,36 @@ class AppInfoProvider {
               let handle = hiddenHandle,
               let parent = handle.superview,
               !apps.isEmpty else { return }
-        // The ribbon's order (Ann 2026-12-06): Home
-        // rides at the TOP, then the apps in
-        // most-recently-used order, the app in front
-        // first. Recency is tracked on every front
+        // The ribbon's order (Ann 2026-12-06): the
+        // apps in most-recently-used order, the app in
+        // front first. Recency is tracked on every front
         // change; apps that have never been in front
         // keep their array order at the tail, and
         // entries for closed apps drop out here. (The
         // expanded dock keeps its own open order —
-        // only the ribbon sorts by recency.)
+        // only the ribbon sorts by recency.) There is
+        // no Home stop any more (Ann 2026-12-06, later
+        // that day): home is a gesture now — push past
+        // either end of the column, or drag in past
+        // half the screen, and release (see
+        // updateQuickSwitch's arming).
         let byUUID = Dictionary(uniqueKeysWithValues: apps.map { ($0.appUUID, $0) })
         var orderedApps = appRecencyOrder.compactMap { byUUID[$0] }
         let seen = Set(orderedApps.map { $0.appUUID })
         orderedApps += apps.filter { !seen.contains($0.appUUID) }
-        let stops: [(uuid: String?, name: String)] = [(nil, "lc.multitask.quickSwitchHome".loc)]
-            + orderedApps.map { ($0.appUUID, $0.appName) }
+        let stops: [(uuid: String?, name: String)] = orderedApps.map { ($0.appUUID, $0.appName) }
         quickSwitchStops = stops
         // The starting stop: the app in front; from
         // Home, the one most recently in front (the
         // tracked previous app); else the first app.
-        // Home at index 0 shifts every app stop by one.
         let startApp = frontAppUUID ?? previousAppUUID
-        let start = startApp.flatMap { uuid in orderedApps.firstIndex { $0.appUUID == uuid } }
-            .map { $0 + 1 } ?? 1
+        let start = startApp.flatMap { uuid in orderedApps.firstIndex { $0.appUUID == uuid } } ?? 0
         quickSwitchStartIndex = start
         quickSwitchPosition = Double(start)
         quickSwitchLastStep = start
         quickSwitchPastStart = false
         quickSwitchPastEnd = false
+        quickSwitchHomeArmed = false
 
         // The whole stage veils over under the ribbon
         // (Ann 2026-11-30: a full veil, no plate or
@@ -1101,18 +1109,17 @@ class AppInfoProvider {
         for (index, app) in orderedApps.enumerated() {
             let cacheKey = "\(app.appName)_\(app.appUUID)"
             if let icon = IconCacheManager.shared.getIcon(for: cacheKey) {
-                strip.setIcon(icon, at: index + 1)
+                strip.setIcon(icon, at: index)
             } else if let info = app.appInfo {
                 DispatchQueue.global(qos: .userInitiated).async {
                     let icon = info.iconIsDarkIcon(darkIcon)
                     if let icon { IconCacheManager.shared.setIcon(icon, for: cacheKey) }
                     DispatchQueue.main.async { [weak strip] in
-                        strip?.setIcon(icon, at: index + 1)
+                        strip?.setIcon(icon, at: index)
                     }
                 }
             }
         }
-        strip.setIcon(Self.quickSwitchHomeIcon(size: adaptiveIconSize), at: 0)
         parent.addSubview(strip)
         parent.bringSubviewToFront(handle)
         quickSwitchView = strip
@@ -1218,6 +1225,7 @@ class AppInfoProvider {
         let dimAnimator = quickSwitchDimAnimator
         quickSwitchDimAnimator = nil
         quickSwitchStops = []
+        quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
         let handle = hiddenHandle
@@ -1248,6 +1256,7 @@ class AppInfoProvider {
         let dimAnimator = quickSwitchDimAnimator
         quickSwitchDimAnimator = nil
         quickSwitchStops = []
+        quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
         quickSwitchRatchetFeedback = nil
         let progress = strip.revealProgress
@@ -1277,31 +1286,6 @@ class AppInfoProvider {
             dimAnimator?.stopAnimation(true)
             dim?.removeFromSuperview()
         })
-    }
-
-    /// The Home stop's tile, drawn like the dock's home
-    /// button (same corner ratio, a house glyph on a
-    /// faint primary fill) so the ribbon and the dock
-    /// read as one family.
-    private static func quickSwitchHomeIcon(size: CGFloat) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format)
-        return renderer.image { _ in
-            let rect = CGRect(x: 0, y: 0, width: size, height: size)
-            let tile = UIBezierPath(roundedRect: rect, cornerRadius: size * 0.2667)
-            UIColor.label.withAlphaComponent(0.08).setFill()
-            tile.fill()
-            let config = UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)
-            if let glyph = UIImage(systemName: "house.fill", withConfiguration: config)?
-                .withTintColor(.label, renderingMode: .alwaysOriginal) {
-                glyph.draw(in: CGRect(
-                    x: (size - glyph.size.width) / 2,
-                    y: (size - glyph.size.height) / 2,
-                    width: glyph.size.width,
-                    height: glyph.size.height))
-            }
-        }
     }
 
     private func syncHiddenHandle(dockFrame: CGRect, isOnRightSide: Bool) {
@@ -1361,7 +1345,6 @@ class AppInfoProvider {
         handle.dragVerticalMargin = Constants.dockVerticalMargin
         handle.useLiquidGlass = SharedModel.isLiquidGlassEnabled
         handle.pullOpenTravel = handlePullTravel
-        handle.pullHomeTravel = handlePullHomeTravel
         handle.sideSwipeEnabled = sideSwipeQuickSwitchEnabled
         let handleHeight = collapsedDockHeight(for: dockWidth)
         let handleWidth = LCHiddenDockHandleView.handleWidth(forDockWidth: dockWidth)
@@ -3181,12 +3164,6 @@ enum LCHandlePullPhase {
     /// The pull died short, or converted to a move:
     /// retract whatever the lean had shown.
     case cancelled
-    /// The SAME drag kept pulling past a second, farther
-    /// line (pullHomeTravel) after the open already
-    /// committed: the two-stage pull's home stage (Ann
-    /// 2026-12-05). Fired once per drag, only when the
-    /// consumer set a home travel.
-    case beyond
 }
 
 /// The phases of the handle's quick-switch session,
@@ -3466,12 +3443,6 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
     var pullOpenTravel: CGFloat = 48
     /// The two-stage pull's second line: how far in the
     /// same drag must reach AFTER the open committed for
-    /// the .beyond beat. Nil (the single-task keeper)
-    /// disables the second stage entirely — the spent
-    /// drag stays spent, exactly as before.
-    var pullHomeTravel: CGFloat?
-    /// Whether this drag already fired its .beyond.
-    private var pullHomeFired = false
     /// The travel a converted drag (pull turned move)
     /// had already spent when it changed its mind: the
     /// move math runs on the travel past this point, so
@@ -3698,7 +3669,6 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
             dragMode = 0
             pullPeekSent = false
             dragPrePullSent = false
-            pullHomeFired = false
         case .changed:
             if dragMode == 0, sideSwipeEnabled {
                 // The quick-switch pull (Ann 2026-11-30,
@@ -3816,21 +3786,8 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
                         // the handle nor selects anything.
                         dragMode = 4
                         onPullOpen?(.ended, inward)
-                        // A fast pull can cross both lines
-                        // in a single event: the home stage
-                        // fires in the same pass, right
-                        // after the open it follows.
-                        firePullHomeIfCrossed(inward)
                     }
                 }
-            }
-            if dragMode == 4 {
-                // Stage two of the pull: the open already
-                // committed, but the drag lives on — if
-                // it reaches the home line, report the
-                // .beyond beat (once). Nothing else in a
-                // spent drag reports.
-                firePullHomeIfCrossed(inward)
             }
             if dragMode == 2, let superview {
                 let move = CGPoint(x: translation.x - dragBase.x, y: translation.y - dragBase.y)
@@ -3876,17 +3833,6 @@ private final class LCHiddenDockHandleView: UIView, UIGestureRecognizerDelegate 
         default:
             break
         }
-    }
-
-    /// The two-stage pull's home beat, shared by the
-    /// commit pass and the spent drag's continued travel:
-    /// fires .beyond once when the inward travel reaches
-    /// pullHomeTravel. A nil home travel (the single-task
-    /// keeper, whose open IS its home) never fires.
-    private func firePullHomeIfCrossed(_ inward: CGFloat) {
-        guard let pullHomeTravel, !pullHomeFired, inward >= pullHomeTravel else { return }
-        pullHomeFired = true
-        onPullOpen?(.beyond, inward)
     }
 
     private func beginMoveDrag() {
@@ -4077,6 +4023,18 @@ private final class LCDockQuickSwitchView: UIView {
         glassBlock.transform = CGAffineTransform(scaleX: pop, y: pop)
     }
 
+    /// The home routes' fade (Ann 2026-12-06): as the
+    /// drag pushes past an arm line, the whole column —
+    /// icons, lens and name chip — fades toward gone.
+    /// layoutItems applies it on every pass, so it can
+    /// ride the finger in both directions.
+    private var homeFade: CGFloat = 0
+
+    func setHomeFade(_ fade: CGFloat) {
+        homeFade = min(max(fade, 0), 1)
+        layoutItems(position: position)
+    }
+
     func setIcon(_ icon: UIImage?, at index: Int) {
         guard items.indices.contains(index) else { return }
         items[index].icon = icon
@@ -4144,8 +4102,9 @@ private final class LCDockQuickSwitchView: UIView {
                 y: centerY + CGFloat(Double(index) - centerIndex) * pitch)
             // Every stop shows, always (Ann 2026-12-05:
             // the two-stop fade and the hiding beyond
-            // it are gone).
-            container.alpha = 1
+            // it are gone) — modulo the home routes'
+            // fade, which takes the whole column at once.
+            container.alpha = 1 - homeFade
             container.isHidden = false
             // Overlapping stops stack by closeness:
             // the nearer the centre, the higher the
@@ -4175,6 +4134,8 @@ private final class LCDockQuickSwitchView: UIView {
         glassBlock.center = CGPoint(
             x: isOnRightSide ? restCenterX - 12 : restCenterX + 12,
             y: centerY + CGFloat(newPosition - centerIndex) * pitch)
+        glassBlock.alpha = 1 - homeFade
+        nameChip.alpha = 1 - homeFade
         let radius = blockSize * 0.2667
         glassBlock.layer.cornerRadius = radius
         glassBlock.layer.cornerCurve = .continuous
