@@ -1231,13 +1231,16 @@ class AppInfoProvider {
     /// black dim at a fifth, as it always was. Either
     /// kind only lives for the length of a gesture, so
     /// it costs nothing at rest.
-    /// The Home tile, drawn like the dock's home
-    /// button (same corner ratio, a house glyph on a
-    /// faint primary fill) so the ribbon and the dock
-    /// read as one family. It was the band's Home stop
-    /// until the stop was deleted (2026-12-06); Ann
-    /// brought the tile itself back (2026-12-07) as
-    /// the home-arm hint at the centre of the screen.
+    /// The Home tile, drawn exactly as the expanded
+    /// dock's HomeButtonView (same corner ratio, faint
+    /// primary fill, 1pt primary stroke at 0.06, house
+    /// glyph) - Ann (2026-12-07): the hint takes the
+    /// dock's own icon, not a look-alike. The drawing
+    /// began as the band's Home stop, deleted with the
+    /// stop on 2026-12-06, and came back as the
+    /// home-arm hint at the centre of the screen; the
+    /// stroke is the one detail the old stop's tile
+    /// lacked against the dock's.
     private static func quickSwitchHomeIcon(size: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = UIScreen.main.scale
@@ -1247,6 +1250,9 @@ class AppInfoProvider {
             let tile = UIBezierPath(roundedRect: rect, cornerRadius: size * 0.2667)
             UIColor.label.withAlphaComponent(0.08).setFill()
             tile.fill()
+            UIColor.label.withAlphaComponent(0.06).setStroke()
+            tile.lineWidth = 1
+            tile.stroke()
             let config = UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)
             if let glyph = UIImage(systemName: "house.fill", withConfiguration: config)?
                 .withTintColor(.label, renderingMode: .alwaysOriginal) {
