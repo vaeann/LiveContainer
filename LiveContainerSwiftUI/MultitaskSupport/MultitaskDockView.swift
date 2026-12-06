@@ -792,22 +792,27 @@ class AppInfoProvider {
     /// The fractional highlight position, kept for
     /// the release's flick projection.
     private var quickSwitchPosition: Double = 0
+    /// Once-per-arrival flags for the wall ticks at
+    /// either end of the column (see updateQuickSwitch).
+    private var quickSwitchPastStart = false
+    private var quickSwitchPastEnd = false
     /// A home route is armed (Ann 2026-12-06): the
     /// drag has crossed one of the three arm lines —
     /// past the column's top end, past its bottom
     /// end, or in past half the screen — and releasing
     /// now goes home instead of switching.
     private var quickSwitchHomeArmed = false
-    /// The one haptic of the slide (Ann 2026-12-07):
-    /// a selection tick when - and only when - the
+    /// The slide's haptics (Ann 2026-12-07): a
+    /// selection tick when - and only when - the
     /// selection steps. The tick IS the release
     /// target changing under the finger; it is how
     /// she judges whether to let go. The crown's
-    /// ratchet teeth and the end-stop ticks both
-    /// ticked without a selection change and broke
-    /// that one-to-one reading (the ends read as a
-    /// double tick: step tick, then wall tick), so
-    /// both are gone.
+    /// ratchet teeth ticked without a selection
+    /// change and broke that one-to-one reading, so
+    /// they are gone. The wall ticks at the two ends
+    /// she asked back the same day, pushed a third
+    /// of a stop past the end so they land as their
+    /// own signal, not stacked on the step tick.
     private var quickSwitchSelectionFeedback: UISelectionFeedbackGenerator?
 
     /// The side-swipe switch, read live from the same
@@ -1028,33 +1033,63 @@ class AppInfoProvider {
         strip.layoutItems(position: clamped)
         let step = Int(clamped.rounded())
         // The tick (Ann 2026-12-07, her rule): vibrate
-        // ONLY when the selection steps - one tick per
-        // step, nothing else - because the tick is how
-        // the finger knows the release target just
-        // changed, and that reading is how she judges
-        // whether to let go. The ratchet teeth (a tick
-        // every ~12pt with no step) and the end-stop
-        // ticks (a tick at each end with no step) both
-        // broke the rule and are removed; at the ends
-        // they had read as one icon ticking twice.
-        // Haptics start only once the pull is fully in
-        // (Ann 2026-11-30: summoning must not vibrate —
-        // a diagonal pull's vertical drift must not
-        // tick before the ribbon is even out). The step
-        // is still tracked silently below that gate: it
-        // is the release's commit target, haptic or
-        // not. A fast slide stays silent (Ann
-        // 2026-12-06): past the flick threshold the
-        // steps change faster than ticks can render,
-        // they only queue up in the Taptic engine and
-        // buzz on after the finger stops — a buzz
-        // cannot be read as a target, so a flick keeps
-        // only the home-arm tick above, or the
-        // flick-home tick at release.
-        if progress >= 1,
-           step != quickSwitchLastStep,
-           abs(velocity.y) <= 250 {
-            quickSwitchSelectionFeedback?.selectionChanged()
+        // when the selection steps - one tick per
+        // step - because the tick is how the finger
+        // knows the release target just changed, and
+        // that reading is how she judges whether to
+        // let go. The ratchet teeth (a tick every
+        // ~12pt with no step) broke the rule and are
+        // removed. Haptics start only once the pull
+        // is fully in (Ann 2026-11-30: summoning must
+        // not vibrate — a diagonal pull's vertical
+        // drift must not tick before the ribbon is
+        // even out). The step is still tracked
+        // silently below that gate: it is the
+        // release's commit target, haptic or not. A
+        // fast slide stays silent (Ann 2026-12-06):
+        // past the flick threshold the steps change
+        // faster than ticks can render, they only
+        // queue up in the Taptic engine and buzz on
+        // after the finger stops — a buzz cannot be
+        // read as a target, so a flick keeps only
+        // the home-arm tick above, or the flick-home
+        // tick at release.
+        if progress >= 1 {
+            let slidingFast = abs(velocity.y) > 250
+            if step != quickSwitchLastStep, !slidingFast {
+                quickSwitchSelectionFeedback?.selectionChanged()
+            }
+            // The wall tick (Ann 2026-12-07, restored
+            // at her word an hour after the strict
+            // rule removed it): pushing past either
+            // end by a third of a stop ticks once,
+            // firmer than a step — "no more this way".
+            // It used to fire the moment the finger
+            // crossed the end stop's centre, half a
+            // step after the step tick into that stop,
+            // and the pair read as one icon ticking
+            // twice; the third of a stop separates
+            // the two signals. The flag re-arms only
+            // once the finger is back inside the end
+            // stop, so worrying the wall does not
+            // re-tick. A fast slide sets the flags
+            // silently, like the steps.
+            if raw < -0.35 {
+                if !quickSwitchPastStart {
+                    quickSwitchPastStart = true
+                    if !slidingFast {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    }
+                }
+            } else if raw >= 0 { quickSwitchPastStart = false }
+            if raw > Double(quickSwitchStops.count - 1) + 0.35 {
+                if !quickSwitchPastEnd {
+                    quickSwitchPastEnd = true
+                    if !slidingFast {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    }
+                }
+            } else if raw <= Double(quickSwitchStops.count - 1) { quickSwitchPastEnd = false }
         }
         quickSwitchLastStep = step
     }
@@ -1091,6 +1126,8 @@ class AppInfoProvider {
         quickSwitchStartIndex = start
         quickSwitchPosition = Double(start)
         quickSwitchLastStep = start
+        quickSwitchPastStart = false
+        quickSwitchPastEnd = false
         quickSwitchHomeArmed = false
 
         // The whole stage veils over under the ribbon
