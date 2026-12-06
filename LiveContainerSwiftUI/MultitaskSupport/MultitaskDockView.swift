@@ -954,29 +954,39 @@ class AppInfoProvider {
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
-        // The home routes' arming (Ann 2026-12-06):
-        // three lines, one mechanism. Past either end
-        // of the column by over half a stop, or dragged
-        // in past half the screen, the release stops
-        // meaning "switch" and means "home": the whole
-        // column fades toward gone as the drag pushes
-        // deeper past the line, one firmer tick marks
-        // the crossing, and retreating back inside the
-        // line disarms it again. Only once the ribbon
-        // is fully in — the same gate the haptics use.
+        // The home routes' arming (Ann 2026-12-06;
+        // distances and timing reworked the same day
+        // after device feel): three lines, one
+        // mechanism. Past either end of the column by
+        // over half a stop, or dragged inward past one
+        // dock width, the whole column starts fading
+        // toward gone — but crossing a line only starts
+        // the fade. The route arms (and ticks, one
+        // firmer impact) only where the fade completes:
+        // slide until it's gone, feel the tick, let go
+        // to go home. Retreating back short of fully
+        // faded disarms again. (The first cut armed and
+        // ticked at the line itself, which fired the
+        // confirmation a whole fade-depth before the
+        // state it confirmed; and the inward line sat at
+        // half the strip view's width — the strip spans
+        // the whole screen, so that read as half a
+        // screen of drag.) Only once the ribbon is
+        // fully in — the same gate the haptics use.
         let lastIndex = Double(quickSwitchStops.count - 1)
         let overTop = max(0, -raw - 0.6)
         let overBottom = max(0, raw - lastIndex - 0.6)
         let inwardX = strip.isOnRightSide ? -Double(travel.x) : Double(travel.x)
-        let overIn = max(0, inwardX - Double(strip.bounds.width) / 2)
+        let overIn = max(0, inwardX - Double(dockWidth))
         let endFade = min(max(overTop, overBottom) / 0.9, 1)
         let inFade = min(overIn / 90, 1)
-        let armed = progress >= 1 && (overTop > 0 || overBottom > 0 || overIn > 0)
+        let fade = max(endFade, inFade)
+        let armed = progress >= 1 && fade >= 1
         if armed, !quickSwitchHomeArmed {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
         }
         quickSwitchHomeArmed = armed
-        strip.setHomeFade(progress >= 1 ? CGFloat(max(endFade, inFade)) : 0)
+        strip.setHomeFade(progress >= 1 ? CGFloat(fade) : 0)
         let step = Int(clamped.rounded())
         // Haptics start only once the pull is fully in
         // (Ann 2026-11-30: summoning must not vibrate —
