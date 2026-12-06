@@ -792,20 +792,23 @@ class AppInfoProvider {
     /// The fractional highlight position, kept for
     /// the release's flick projection.
     private var quickSwitchPosition: Double = 0
-    private var quickSwitchPastStart = false
-    private var quickSwitchPastEnd = false
     /// A home route is armed (Ann 2026-12-06): the
     /// drag has crossed one of the three arm lines —
     /// past the column's top end, past its bottom
     /// end, or in past half the screen — and releasing
     /// now goes home instead of switching.
     private var quickSwitchHomeArmed = false
-    /// The crown haptics (Ann 2026-11-30): a selection
-    /// tick when the highlight steps, and a soft
-    /// ratchet generator for the fine teeth in between.
+    /// The one haptic of the slide (Ann 2026-12-07):
+    /// a selection tick when - and only when - the
+    /// selection steps. The tick IS the release
+    /// target changing under the finger; it is how
+    /// she judges whether to let go. The crown's
+    /// ratchet teeth and the end-stop ticks both
+    /// ticked without a selection change and broke
+    /// that one-to-one reading (the ends read as a
+    /// double tick: step tick, then wall tick), so
+    /// both are gone.
     private var quickSwitchSelectionFeedback: UISelectionFeedbackGenerator?
-    private var quickSwitchRatchetFeedback: UIImpactFeedbackGenerator?
-    private var quickSwitchLastRatchetY: CGFloat = 0
 
     /// The side-swipe switch, read live from the same
     /// app-group key the Settings toggle writes. Absent
@@ -1017,77 +1020,41 @@ class AppInfoProvider {
         // 2026-12-07). Frozen means the position and
         // step stay where they were when the fade
         // completed; retreating into view resumes from
-        // there. The ratchet baseline follows the finger
-        // so resuming does not burst a tooth.
+        // there.
         if armed {
-            quickSwitchLastRatchetY = travel.y
             return
         }
         quickSwitchPosition = clamped
         strip.layoutItems(position: clamped)
         let step = Int(clamped.rounded())
+        // The tick (Ann 2026-12-07, her rule): vibrate
+        // ONLY when the selection steps - one tick per
+        // step, nothing else - because the tick is how
+        // the finger knows the release target just
+        // changed, and that reading is how she judges
+        // whether to let go. The ratchet teeth (a tick
+        // every ~12pt with no step) and the end-stop
+        // ticks (a tick at each end with no step) both
+        // broke the rule and are removed; at the ends
+        // they had read as one icon ticking twice.
         // Haptics start only once the pull is fully in
         // (Ann 2026-11-30: summoning must not vibrate —
-        // a diagonal pull's vertical drift was ticking
-        // teeth, steps and end-stops before the ribbon
-        // was even out). The step is still tracked
-        // silently: it is the release's commit target,
-        // haptic or not. And everything is turned way
-        // down, crown-grade — the Watch's detents are
-        // barely-there ticks, and the old ones were,
-        // her word, too loud.
-        if progress >= 1 {
-            // Ann (2026-12-06): a fast slide is silent.
-            // Past the flick threshold the ratchet teeth
-            // and step ticks below only queue up in the
-            // Taptic engine and buzz on after the finger
-            // stops — dozens of ticks for one gesture.
-            // While the slide is fast, the teeth, the
-            // selection ticks and the end-stop ticks are
-            // all skipped (their bookkeeping still runs,
-            // so nothing bursts when the slide slows);
-            // the one tick a fast slide keeps is the
-            // home-arm tick above, or the flick-home
-            // tick at release. Slow slides keep the
-            // full texture.
-            let slidingFast = abs(velocity.y) > 250
-            // The crown's teeth: a faint soft click
-            // every ~12pt of slide, like the ratchet
-            // under a Digital Crown — the slide itself
-            // is textured, not just its landings.
-            if abs(travel.y - quickSwitchLastRatchetY) >= 12 {
-                quickSwitchLastRatchetY = travel.y
-                if !slidingFast {
-                    quickSwitchRatchetFeedback?.impactOccurred(intensity: 0.15)
-                }
-            }
-            if step != quickSwitchLastStep, !slidingFast {
-                quickSwitchSelectionFeedback?.selectionChanged()
-            }
-            // Pushing against either end ticks a
-            // little firmer, once per arrival.
-            if raw < 0 {
-                if !quickSwitchPastStart {
-                    quickSwitchPastStart = true
-                    if !slidingFast {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
-                    }
-                }
-            } else { quickSwitchPastStart = false }
-            if raw > Double(quickSwitchStops.count - 1) {
-                if !quickSwitchPastEnd {
-                    quickSwitchPastEnd = true
-                    if !slidingFast {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
-                    }
-                }
-            } else { quickSwitchPastEnd = false }
-        } else {
-            // Keep the ratchet's baseline on the finger
-            // so the first tooth after the pull
-            // completes is a full 12pt away, not a
-            // burst.
-            quickSwitchLastRatchetY = travel.y
+        // a diagonal pull's vertical drift must not
+        // tick before the ribbon is even out). The step
+        // is still tracked silently below that gate: it
+        // is the release's commit target, haptic or
+        // not. A fast slide stays silent (Ann
+        // 2026-12-06): past the flick threshold the
+        // steps change faster than ticks can render,
+        // they only queue up in the Taptic engine and
+        // buzz on after the finger stops — a buzz
+        // cannot be read as a target, so a flick keeps
+        // only the home-arm tick above, or the
+        // flick-home tick at release.
+        if progress >= 1,
+           step != quickSwitchLastStep,
+           abs(velocity.y) <= 250 {
+            quickSwitchSelectionFeedback?.selectionChanged()
         }
         quickSwitchLastStep = step
     }
@@ -1124,8 +1091,6 @@ class AppInfoProvider {
         quickSwitchStartIndex = start
         quickSwitchPosition = Double(start)
         quickSwitchLastStep = start
-        quickSwitchPastStart = false
-        quickSwitchPastEnd = false
         quickSwitchHomeArmed = false
 
         // The whole stage veils over under the ribbon
@@ -1213,10 +1178,6 @@ class AppInfoProvider {
         let selection = UISelectionFeedbackGenerator()
         selection.prepare()
         quickSwitchSelectionFeedback = selection
-        let ratchet = UIImpactFeedbackGenerator(style: .soft)
-        ratchet.prepare()
-        quickSwitchRatchetFeedback = ratchet
-        quickSwitchLastRatchetY = 0
     }
 
     /// One stage veil, in whichever material her
@@ -1345,7 +1306,6 @@ class AppInfoProvider {
         quickSwitchStops = []
         quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
-        quickSwitchRatchetFeedback = nil
         let handle = hiddenHandle
         UIView.animate(withDuration: 0.18, animations: {
             strip.setReveal(0)
@@ -1380,7 +1340,6 @@ class AppInfoProvider {
         quickSwitchStops = []
         quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
-        quickSwitchRatchetFeedback = nil
         let progress = strip.revealProgress
         guard progress > 0.01 else {
             strip.removeFromSuperview()
