@@ -482,10 +482,12 @@ struct LCMultitaskQuickSwitchGuideView: View {
                         .foregroundColor(.secondary)
                 }
                 LCQuickSwitchGuideFigure()
-                    // Ann (2026-12-06): the same size
-                    // as the window bar gestures page's
-                    // figure — the same 93 padding.
-                    .padding(.horizontal, 93)
+                    // Ann (2026-12-06): a third larger
+                    // than the window bar gestures page's
+                    // figure (212 -> 282 pt on a 398-wide
+                    // page) - the text drawn on this
+                    // figure was too small at 212.
+                    .padding(.horizontal, 58)
             }
             .padding(16)
         }
