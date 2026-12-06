@@ -860,9 +860,9 @@ class AppInfoProvider {
             // (Ann 2026-11-30: no jump at the lock — the
             // ribbon picks up from the distance the
             // finger has already covered).
-            updateQuickSwitch(travel: travel, progress: progress)
+            updateQuickSwitch(travel: travel, progress: progress, velocity: velocity)
         case .changed:
-            updateQuickSwitch(travel: travel, progress: progress)
+            updateQuickSwitch(travel: travel, progress: progress, velocity: velocity)
         case .ended:
             guard quickSwitchView != nil else { return }
             // Released short of fully pulled in: the
@@ -899,8 +899,26 @@ class AppInfoProvider {
                 let pitch = Double(quickSwitchView?.slotPitch ?? 80)
                 let momentum = Double(velocity.y) / pitch * 0.18
                 let projected = quickSwitchPosition + min(max(momentum, -2), 2)
-                quickSwitchLastStep = min(max(Int(projected.rounded()), 0),
-                                           quickSwitchStops.count - 1)
+                let target = Int(projected.rounded())
+                // Ann (2026-12-06): a flick whose target
+                // lands past either end goes home instead
+                // of clamping onto the end stop. Her fast
+                // slides are almost always "get me back
+                // to LC", and the distance-armed fade
+                // route above rarely completes inside a
+                // flick - the finger lifts first. One
+                // arm-strength tick stands in for the
+                // fade completing (a fast slide itself is
+                // silent; see updateQuickSwitch).
+                if target < 0 || target > quickSwitchStops.count - 1 {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
+                    dismissQuickSwitch()
+                    if frontAppUUID != nil {
+                        minimizeAllWindows()
+                    }
+                    return
+                }
+                quickSwitchLastStep = target
             }
             let stop = quickSwitchStops[quickSwitchLastStep]
             // The switched-to window grows out of the
@@ -918,7 +936,7 @@ class AppInfoProvider {
         }
     }
 
-    private func updateQuickSwitch(travel: CGPoint, progress: CGFloat) {
+    private func updateQuickSwitch(travel: CGPoint, progress: CGFloat, velocity: CGPoint) {
         guard let strip = quickSwitchView else { return }
         // The reveal follows the finger exactly: veil
         // and ribbon both scale with the pull, so
@@ -999,15 +1017,31 @@ class AppInfoProvider {
         // barely-there ticks, and the old ones were,
         // her word, too loud.
         if progress >= 1 {
+            // Ann (2026-12-06): a fast slide is silent.
+            // Past the flick threshold the ratchet teeth
+            // and step ticks below only queue up in the
+            // Taptic engine and buzz on after the finger
+            // stops — dozens of ticks for one gesture.
+            // While the slide is fast, the teeth, the
+            // selection ticks and the end-stop ticks are
+            // all skipped (their bookkeeping still runs,
+            // so nothing bursts when the slide slows);
+            // the one tick a fast slide keeps is the
+            // home-arm tick above, or the flick-home
+            // tick at release. Slow slides keep the
+            // full texture.
+            let slidingFast = abs(velocity.y) > 250
             // The crown's teeth: a faint soft click
             // every ~12pt of slide, like the ratchet
             // under a Digital Crown — the slide itself
             // is textured, not just its landings.
             if abs(travel.y - quickSwitchLastRatchetY) >= 12 {
                 quickSwitchLastRatchetY = travel.y
-                quickSwitchRatchetFeedback?.impactOccurred(intensity: 0.15)
+                if !slidingFast {
+                    quickSwitchRatchetFeedback?.impactOccurred(intensity: 0.15)
+                }
             }
-            if step != quickSwitchLastStep {
+            if step != quickSwitchLastStep, !slidingFast {
                 quickSwitchSelectionFeedback?.selectionChanged()
             }
             // Pushing against either end ticks a
@@ -1015,13 +1049,17 @@ class AppInfoProvider {
             if raw < 0 {
                 if !quickSwitchPastStart {
                     quickSwitchPastStart = true
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    if !slidingFast {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    }
                 }
             } else { quickSwitchPastStart = false }
             if raw > Double(quickSwitchStops.count - 1) {
                 if !quickSwitchPastEnd {
                     quickSwitchPastEnd = true
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    if !slidingFast {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                    }
                 }
             } else { quickSwitchPastEnd = false }
         } else {
