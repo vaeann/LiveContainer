@@ -11,6 +11,28 @@
 
 Crowdin Project: [![Crowdin](https://badges.crowdin.net/livecontainer/localized.svg)](https://crowdin.com/project/livecontainer) &nbsp;| &nbsp; Documentation:[livecontainer.github.io](https://livecontainer.github.io/docs/intro)
 
+# 关于这个分支
+
+这是 **vaeann** 基于 [LiveContainer](https://github.com/LiveContainer/LiveContainer) 的个人分支（fork），按自己的使用习惯改的。原项目的使用文档仍然适用：[livecontainer.github.io](https://livecontainer.github.io/docs/intro)。
+
+**与原版的主要区别**
+
+- **侧滑速切**：拉出把手竖滑切换应用，顺序按最近使用排列；玻璃透镜跟着手指走，选中的图标会膨胀，把手随拉动淡出；呼出时的舞台效果可调（毛玻璃开关与透明度）。速切里没有主页格了——回主页改用手势：滑过应用列的头或尾再往外推、或横拖过半个屏幕，松手即回。
+- **悬浮坞**：点按把手展开的坞改成滑动进出，拉把手时坞跟手展开；把手收回时渐显、坞展开时把手即刻让位，暗幕随滑动同步淡出。
+- **单任务把手**：以单任务方式运行的客人应用会挂一个小把手，点按回 LiveContainer 主页，拖动只用来挪位置。
+- **蜂窝续签的宿主支持**：二合一里，快捷指令的续签工作流由 LC 宿主接应（「开始蜂窝续签」「开始 Wi-Fi 续签」等中文动作），冷启动也能把续签送进内置的 SideStore。
+- **源页与下载**：源页重做为软件 / 更新 / 下载三段，带下载库与「保存安装包」开关、操作小提醒条、更新忽略与「全部更新」的统一口径、成套的空状态提示。
+- **设置页重组**：后台多任务、源管理、行为等分组重排，并内置图文多任务教程（说明页与手势页）。
+- **后台保活**：移植并适配了一套客人应用保活方案，宿主钩子经过多轮加固，后台存活更稳。
+- **自有发版频道**：内置源指向本分支的二合一源；带测试版频道开关（开跟 nightly、关跟正式版），版本号为四段。
+- **二合一版内置的是配套的 SideStore 分支**（[vaeann/SideStore](https://github.com/vaeann/SideStore)）：带蜂窝续签（已在 iOS 27 实测可用）、续签工作流的快捷指令动作、健康检查页等，原版 SideStore 的说明不完全适用于它。
+
+**说明**
+
+- 个人自用分支，不提供支持；本分支的问题与原项目无关，请勿向原项目反馈。
+- 构建由 GitHub Actions 自动完成，产物只发 nightly；下面的安装入口都是本分支的。
+- 许可证与致谢见文末（与原项目一致）。
+
 # LiveContainer
 
 - LiveContainer is an app launcher (not emulator or hypervisor) that allows you to run iOS apps inside it.
@@ -26,48 +48,30 @@ Crowdin Project: [![Crowdin](https://badges.crowdin.net/livecontainer/localized.
 
 
 # Installation
-**LiveContainer comes with a standalone version and a version with built-in SideStore. [Please read the install guide here](https://livecontainer.github.io/docs/installation)**
+**本分支有独立版和内置 SideStore 的二合一版两个版本。安装方法与原项目相同，可参考[原项目的安装指南](https://livecontainer.github.io/docs/installation)——但页面里指向原项目的下载链接不要用，换成下面本分支的。**
 
-If you encounter any issue please [read our FAQ here](https://livecontainer.github.io/docs/faq)
+常见问题可先看[原项目的 FAQ](https://livecontainer.github.io/docs/faq)。
 
-### Standalone 
+### Standalone 独立版
 <table>
 <tr>
 <td>
-Stable
-</td>
-<td>
-<a href="https://stikstore.app/altdirect/?url=https://github.com/LiveContainer/LiveContainer/releases/download/1.0/apps.json&exclude=livecontainer" target="_blank">
+<a href="https://stikstore.app/altdirect/?url=https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json&exclude=livecontainer" target="_blank">
    <img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/AltSource_Blue.png" alt="Add AltSource" width="200"/>
 </a>
 </td>
 <td>
-<a href="https://github.com/LiveContainer/LiveContainer/releases/latest/download/LiveContainer.ipa" target="_blank">
-   <img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/Download_Blue.png" alt="Download .ipa" width="200"/>
-</a>
-</td>
-</tr>
-<tr>
-<td>
-Nightly
-</td>
-<td>
-<a href="https://stikstore.app/altdirect/?url=https://github.com/LiveContainer/LiveContainer/releases/download/nightly/apps_nightly.json&exclude=livecontainer" target="_blank">
-   <img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/AltSource_Blue.png" alt="Add AltSource" width="200"/>
-</a>
-</td>
-<td>
-<a href="https://github.com/LiveContainer/LiveContainer/releases/download/nightly/LiveContainer.ipa" target="_blank">
+<a href="https://github.com/vaeann/LiveContainer/releases/download/nightly/LiveContainer.ipa" target="_blank">
    <img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/Download_Blue.png" alt="Download .ipa" width="200"/>
 </a>
 </td>
 </tr>
 </table>
 
-### LiveContainer+SideStore
-|Stable|Nightly|
-|:-:|:-:|
-|<a href="https://github.com/LiveContainer/LiveContainer/releases/latest/download/LiveContainer+SideStore.ipa" target="_blank"><img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/Download_Blue.png" alt="Download .ipa" width="200" /></a>|<a href="https://github.com/LiveContainer/LiveContainer/releases/download/nightly/LiveContainer+SideStore.ipa" target="_blank"><img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/Download_Blue.png" alt="Download .ipa" width="200" /></a>|
+### LiveContainer+SideStore 二合一版
+源地址（在 SideStore / AltStore 里添加）：https://github.com/vaeann/LiveContainer/releases/download/1.0/apps_ss_lc.json
+
+<a href="https://github.com/vaeann/LiveContainer/releases/download/nightly/LiveContainer+SideStore.ipa" target="_blank"><img src="https://raw.githubusercontent.com/StikStore/altdirect/refs/heads/main/assets/png/Download_Blue.png" alt="Download .ipa" width="200" /></a>
 
 
 ## Requirements
