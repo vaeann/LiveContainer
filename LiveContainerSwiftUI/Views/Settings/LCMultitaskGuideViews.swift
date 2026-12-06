@@ -440,7 +440,14 @@ struct LCMultitaskGestureGuideView: View {
                         .foregroundColor(.secondary)
                 }
                 LCGuideFigure(kind: .corners)
-                    .padding(.horizontal, 40)
+                    // Ann (2026-12-06): a third smaller
+                    // than the 40-padding width — 93 of
+                    // padding leaves the figure two
+                    // thirds of its former 318pt on the
+                    // 430-wide canvas. The quick-switch
+                    // page below uses the same padding
+                    // so its figure matches this size.
+                    .padding(.horizontal, 93)
                 VStack(alignment: .leading, spacing: 14) {
                     LCGuideLegendRow(number: 8, titleKey: "lc.multitask.legend7.title", descKey: "lc.multitask.legend7.desc")
                     LCGuideLegendRow(number: 9, titleKey: "lc.multitask.legend8.title", descKey: "lc.multitask.legend8.desc")
@@ -475,6 +482,10 @@ struct LCMultitaskQuickSwitchGuideView: View {
                         .foregroundColor(.secondary)
                 }
                 LCQuickSwitchGuideFigure()
+                    // Ann (2026-12-06): the same size
+                    // as the window bar gestures page's
+                    // figure — the same 93 padding.
+                    .padding(.horizontal, 93)
             }
             .padding(16)
         }
