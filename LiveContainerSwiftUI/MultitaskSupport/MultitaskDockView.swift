@@ -970,8 +970,6 @@ class AppInfoProvider {
         // the finger is physically over.
         let raw = Double(quickSwitchStartIndex) + Double(travel.y) / Double(strip.slotPitch)
         let clamped = min(max(raw, 0), Double(quickSwitchStops.count - 1))
-        quickSwitchPosition = clamped
-        strip.layoutItems(position: clamped)
         // The home routes' arming (Ann 2026-12-06;
         // distances and timing reworked the same day
         // after device feel): three lines, one
@@ -1005,6 +1003,26 @@ class AppInfoProvider {
         }
         quickSwitchHomeArmed = armed
         strip.setHomeFade(progress >= 1 ? CGFloat(fade) : 0)
+        // Ann's fork (2026-12-07): while the column is
+        // faded to gone (a home route armed), the
+        // selection channel freezes. The fade used to be
+        // visual only - the position, the step and the
+        // ticks kept tracking the finger underneath the
+        // invisibility, so a vertical wander while
+        // hidden silently re-selected, and retreating
+        // back into view made the blind pick the
+        // release's real target (Ann's device report,
+        // 2026-12-07). Frozen means the position and
+        // step stay where they were when the fade
+        // completed; retreating into view resumes from
+        // there. The ratchet baseline follows the finger
+        // so resuming does not burst a tooth.
+        if armed {
+            quickSwitchLastRatchetY = travel.y
+            return
+        }
+        quickSwitchPosition = clamped
+        strip.layoutItems(position: clamped)
         let step = Int(clamped.rounded())
         // Haptics start only once the pull is fully in
         // (Ann 2026-11-30: summoning must not vibrate —
