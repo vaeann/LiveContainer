@@ -414,32 +414,36 @@ struct LCMultitaskGuideView: View {
     }
 }
 
-/// "Window Bar Gestures": two equal columns (Ann
-/// 2026-11-27) — the title, the intro and the legend
-/// 8-11 on the left, the four-corner figure on the
-/// right at the same size the guide page's figures
-/// get. The numbering continues the guide page's
-/// legend, so the corners are 8-11 here.
+/// "Window Bar Gestures": a single column, like
+/// the other guide pages — title and intro, the
+/// four-corner figure centred at a reduced width,
+/// then legend 8-11 full width. It was two equal
+/// columns until 2026-12-06 (Ann 2026-11-27's
+/// layout): on the phone's narrow screen both
+/// halves were squeezed — the text column wrapped
+/// into a thin strip and the figure shrank until
+/// its corners and badges were hard to read (Ann,
+/// on device). The numbering continues the guide
+/// page's legend, so the corners are 8-11 here.
 struct LCMultitaskGestureGuideView: View {
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("lc.multitask.gesture.cornersTitle".loc)
+                        .font(.title3.weight(.bold))
+                    Text("lc.multitask.gesture.cornersIntro".loc)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                LCGuideFigure(kind: .corners)
+                    .padding(.horizontal, 40)
                 VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("lc.multitask.gesture.cornersTitle".loc)
-                            .font(.title3.weight(.bold))
-                        Text("lc.multitask.gesture.cornersIntro".loc)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
                     LCGuideLegendRow(number: 8, titleKey: "lc.multitask.legend7.title", descKey: "lc.multitask.legend7.desc")
                     LCGuideLegendRow(number: 9, titleKey: "lc.multitask.legend8.title", descKey: "lc.multitask.legend8.desc")
                     LCGuideLegendRow(number: 10, titleKey: "lc.multitask.legend9.title", descKey: "lc.multitask.legend9.desc")
                     LCGuideLegendRow(number: 11, titleKey: "lc.multitask.legend10.title", descKey: "lc.multitask.legend10.desc")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                LCGuideFigure(kind: .corners)
-                    .frame(maxWidth: .infinity)
             }
             .padding(16)
         }
