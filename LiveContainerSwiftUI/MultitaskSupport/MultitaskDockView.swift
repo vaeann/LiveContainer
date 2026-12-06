@@ -768,6 +768,7 @@ class AppInfoProvider {
     /// its blur (see makeQuickSwitchVeil).
     private var quickSwitchDim: UIView?
     private var quickSwitchDimAnimator: UIViewPropertyAnimator?
+    private var quickSwitchHomeHint: UIImageView?
     /// The pre-pull veil (Ann 2026-11-30): before the
     /// direction lock, an inward lean already veils
     /// the stage on the session's own curve, so the
@@ -1003,6 +1004,7 @@ class AppInfoProvider {
         }
         quickSwitchHomeArmed = armed
         strip.setHomeFade(progress >= 1 ? CGFloat(fade) : 0)
+        quickSwitchHomeHint?.alpha = progress >= 1 ? CGFloat(fade) : 0
         // Ann's fork (2026-12-07): while the column is
         // faded to gone (a home route armed), the
         // selection channel freezes. The fade used to be
@@ -1187,6 +1189,20 @@ class AppInfoProvider {
             }
         }
         parent.addSubview(strip)
+        // Ann's fork (2026-12-07): the home-arm hint -
+        // the band's old Home tile, alone at the centre
+        // of the screen. It owns no timing of its own:
+        // updateQuickSwitch scrubs its alpha with the
+        // very fade that takes the column out, so the
+        // tile arrives exactly as the column leaves and
+        // retreats the same way.
+        let homeHint = UIImageView(image: Self.quickSwitchHomeIcon(size: adaptiveIconSize))
+        homeHint.center = CGPoint(x: parent.bounds.midX, y: parent.bounds.midY)
+        homeHint.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        homeHint.alpha = 0
+        homeHint.isUserInteractionEnabled = false
+        parent.addSubview(homeHint)
+        quickSwitchHomeHint = homeHint
         parent.bringSubviewToFront(handle)
         quickSwitchView = strip
         strip.layoutItems(position: Double(start))
@@ -1215,6 +1231,34 @@ class AppInfoProvider {
     /// black dim at a fifth, as it always was. Either
     /// kind only lives for the length of a gesture, so
     /// it costs nothing at rest.
+    /// The Home tile, drawn like the dock's home
+    /// button (same corner ratio, a house glyph on a
+    /// faint primary fill) so the ribbon and the dock
+    /// read as one family. It was the band's Home stop
+    /// until the stop was deleted (2026-12-06); Ann
+    /// brought the tile itself back (2026-12-07) as
+    /// the home-arm hint at the centre of the screen.
+    private static func quickSwitchHomeIcon(size: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format)
+        return renderer.image { _ in
+            let rect = CGRect(x: 0, y: 0, width: size, height: size)
+            let tile = UIBezierPath(roundedRect: rect, cornerRadius: size * 0.2667)
+            UIColor.label.withAlphaComponent(0.08).setFill()
+            tile.fill()
+            let config = UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .semibold)
+            if let glyph = UIImage(systemName: "house.fill", withConfiguration: config)?
+                .withTintColor(.label, renderingMode: .alwaysOriginal) {
+                glyph.draw(in: CGRect(
+                    x: (size - glyph.size.width) / 2,
+                    y: (size - glyph.size.height) / 2,
+                    width: glyph.size.width,
+                    height: glyph.size.height))
+            }
+        }
+    }
+
     private func makeQuickSwitchVeil(in parent: UIView)
         -> (view: UIView, animator: UIViewPropertyAnimator?) {
         if quickSwitchBlurEnabled {
@@ -1290,6 +1334,8 @@ class AppInfoProvider {
         quickSwitchDim = nil
         let dimAnimator = quickSwitchDimAnimator
         quickSwitchDimAnimator = nil
+        let homeHint = quickSwitchHomeHint
+        quickSwitchHomeHint = nil
         quickSwitchStops = []
         quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
@@ -1298,6 +1344,7 @@ class AppInfoProvider {
         UIView.animate(withDuration: 0.18, animations: {
             strip.setReveal(0)
             dim?.alpha = 0
+            homeHint?.alpha = 0
             // The handle fades back in as the ribbon
             // retreats (Ann 2026-12-06).
             handle?.alpha = 0.85
@@ -1305,6 +1352,7 @@ class AppInfoProvider {
             strip.removeFromSuperview()
             dimAnimator?.stopAnimation(true)
             dim?.removeFromSuperview()
+            homeHint?.removeFromSuperview()
         })
     }
 
@@ -1321,6 +1369,8 @@ class AppInfoProvider {
         quickSwitchDim = nil
         let dimAnimator = quickSwitchDimAnimator
         quickSwitchDimAnimator = nil
+        let homeHint = quickSwitchHomeHint
+        quickSwitchHomeHint = nil
         quickSwitchStops = []
         quickSwitchHomeArmed = false
         quickSwitchSelectionFeedback = nil
@@ -1330,6 +1380,7 @@ class AppInfoProvider {
             strip.removeFromSuperview()
             dimAnimator?.stopAnimation(true)
             dim?.removeFromSuperview()
+            homeHint?.removeFromSuperview()
             return
         }
         // Spring velocity in the animator's units (full
@@ -1344,6 +1395,7 @@ class AppInfoProvider {
                        options: [.beginFromCurrentState, .allowUserInteraction], animations: {
             strip.setReveal(0)
             dim?.alpha = 0
+            homeHint?.alpha = 0
             // The handle fades back in with the
             // retreat (Ann 2026-12-06).
             handle?.alpha = 0.85
@@ -1351,6 +1403,7 @@ class AppInfoProvider {
             strip.removeFromSuperview()
             dimAnimator?.stopAnimation(true)
             dim?.removeFromSuperview()
+            homeHint?.removeFromSuperview()
         })
     }
 
