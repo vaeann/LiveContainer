@@ -2404,9 +2404,17 @@ final class LCSingleTaskHandleKeeper: NSObject {
         if handleWindow != nil {
             placeHandle()
             handleWindow?.isHidden = false
-        } else {
-            tryAttach()
         }
+        // Ann's fork (2026-12-06): no else-branch
+        // tryAttach here anymore. This used to conjure
+        // the handle in runs that never had one — e.g.
+        // the LC host itself: launch a multitask app,
+        // close it from the home screen, and the ended
+        // session "resumed" an escape handle onto LC's
+        // own home, where tapping it relaunched LC.
+        // The handle belongs to a guest stage (SS, a
+        // classic guest); those stages attach it through
+        // bootstrapSingleTaskHandle when they arrive.
     }
 
     private func dismiss() {
