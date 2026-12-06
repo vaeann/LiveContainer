@@ -345,16 +345,19 @@ struct LCMultitaskGuideView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .top, spacing: 14) {
-                    figureColumn(kind: .handle, captionKey: "lc.multitask.guide.figureHandle")
-                    figureColumn(kind: .dock, captionKey: "lc.multitask.guide.figureDock")
-                }
+                // Title and subtitle above the figures
+                // (Ann 2026-12-06), the same order the
+                // other two guide pages use.
                 VStack(alignment: .leading, spacing: 8) {
                     Text("lc.multitask.guide.lead".loc)
                         .font(.title3.weight(.bold))
                     Text("lc.multitask.guide.sharedNote".loc)
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    figureColumn(kind: .handle, captionKey: "lc.multitask.guide.figureHandle")
+                    figureColumn(kind: .dock, captionKey: "lc.multitask.guide.figureDock")
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     LCGuideLegendRow(number: 1, titleKey: "lc.multitask.legend1.title", descKey: "lc.multitask.legend1.desc")
