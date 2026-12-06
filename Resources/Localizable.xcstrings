@@ -20041,6 +20041,144 @@
         }
       }
     },
+    "lc.multitask.quickSwitchGuide.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multitask Gestures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多任务手势"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多任務手勢"
+          }
+        }
+      }
+    },
+    "lc.multitask.quickSwitchGuide.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on “Side-Swipe Quick Switch” in Multitask Settings first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需先在多任务设置里打开「侧滑速切」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需先在多任務設置裡打開「側滑速切」。"
+          }
+        }
+      }
+    },
+    "lc.multitask.quickSwitch.summon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide the floating handle inward from the edge to bring up the multitask bar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "悬浮把手从边缘朝内滑动，呼出多任务栏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "懸浮把手從邊緣朝內滑動，呼出多任務欄"
+          }
+        }
+      }
+    },
+    "lc.multitask.quickSwitch.select" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep holding and slide up or down to pick an app, then release to switch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不松手上下滑动，选好要切换的 App，松手切换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不鬆手上下滑動，選好要切換的 App，鬆手切換"
+          }
+        }
+      }
+    },
+    "lc.multitask.quickSwitch.homeEnds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep holding and slide to the very top or bottom, then release to go home"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不松手滑到最顶部或最底部，松手退回桌面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不鬆手滑到最頂部或最底部，鬆手退回桌面"
+          }
+        }
+      }
+    },
+    "lc.multitask.quickSwitch.homeOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide beyond the multitask bar, then release to go home"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑到多任务栏以外，松手退回桌面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑到多任務欄以外，鬆手退回桌面"
+          }
+        }
+      }
+    },
     "lc.multitask.quickSwitchHome" : {
       "extractionState" : "manual",
       "localizations" : {

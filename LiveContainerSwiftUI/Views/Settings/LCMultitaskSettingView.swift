@@ -162,6 +162,11 @@ struct LCMultitaskSettingView: View {
                 } label: {
                     Text("lc.multitask.gestures.title".loc)
                 }
+                NavigationLink {
+                    LCMultitaskQuickSwitchGuideView()
+                } label: {
+                    Text("lc.multitask.quickSwitchGuide.title".loc)
+                }
             }
         }
         .navigationTitle("lc.appBanner.multitask".loc)
