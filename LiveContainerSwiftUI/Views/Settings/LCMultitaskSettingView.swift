@@ -29,6 +29,12 @@ struct LCMultitaskSettingView: View {
     // persisted by the dock manager, so it survives a
     // restart.
     @AppStorage("LCShakeToHideHandle", store: LCUtils.appGroupUserDefault) var shakeToHideHandle = false
+    // The expanded band's blur strength (Ann 2026-12-07):
+    // 0–1, default 0.7 — today's look. At zero the veil
+    // is the plain dim; the manager reads it live each
+    // time a veil is made, so the slider takes effect
+    // on the next pull.
+    @AppStorage("LCQuickSwitchBlurStrength", store: LCUtils.appGroupUserDefault) var quickSwitchBlurStrength: Double = 0.7
     @State private var showBreathingColorPicker = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
@@ -149,6 +155,23 @@ struct LCMultitaskSettingView: View {
                 // the handle.
                 Toggle(isOn: $sideSwipeQuickSwitch) {
                     Text("lc.settings.sideSwipeQuickSwitch".loc)
+                }
+                if sideSwipeQuickSwitch {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("lc.settings.quickSwitchBlurStrength".loc)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Text("\(Int(quickSwitchBlurStrength * 100))%")
+                                .foregroundColor(.secondary)
+                                .font(.caption)
+                        }
+                        Slider(value: $quickSwitchBlurStrength, in: 0...1, step: 0.05) {
+                            Text("lc.settings.quickSwitchBlurStrength".loc)
+                        }
+                        .tint(.accentColor)
+                    }
+                    .padding(.vertical, 4)
                 }
                 Toggle(isOn: $shakeToHideHandle) {
                     Text("lc.settings.shakeToHideHandle".loc)

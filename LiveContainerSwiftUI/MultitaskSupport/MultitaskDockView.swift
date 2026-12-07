@@ -760,7 +760,7 @@ class AppInfoProvider {
     /// handle draws a three-icon ribbon out of the edge
     /// under the finger, on a shallow arc, while the
     /// whole stage veils over (a fifth-dark dim, or
-    /// frosted glass when her switch is on); sliding
+    /// frosted glass while her slider is above zero); sliding
     /// steps the
     /// highlight through the ribbon's own order —
     /// Home at the top, then the apps by recency
@@ -914,25 +914,19 @@ class AppInfoProvider {
         }
     }
 
-    /// Her frosted-glass switch for the quick switch's
-    /// stage (Ann 2026-11-30: the blur that shipped
-    /// unconditionally, was ordered out, and returns
-    /// as her own setting). Off, the veil is the plain
-    /// dim it always was.
-    private var quickSwitchBlurEnabled: Bool {
-        LCUtils.appGroupUserDefault.bool(forKey: "LCQuickSwitchBlur")
-    }
-
-    /// The blur's strength cap, from her transparency
-    /// slider: the slider stores a transparency
-    /// (default 30%, at most 90% — a fully transparent
-    /// blur would be no veil at all), so the strength
-    /// is what remains of it.
+    /// The expanded band's blur strength, from her
+    /// slider (Ann 2026-12-07): 0–1, default 0.7 —
+    /// today's look. This one value replaces the old
+    /// LCQuickSwitchBlur on/off switch and the
+    /// LCQuickSwitchBlurTransparency key: both lost
+    /// their Settings rows on 2026-11-30 and never got
+    /// them back, so whatever they still hold is
+    /// ignored — above zero the veil is frosted, at
+    /// zero it is the plain dim.
     private var quickSwitchBlurStrength: CGFloat {
         let defaults = LCUtils.appGroupUserDefault
-        let stored = defaults.object(forKey: "LCQuickSwitchBlurTransparency") as? Double
-        let transparency = min(max(stored ?? 0.3, 0), 0.9)
-        return CGFloat(1 - transparency)
+        let stored = defaults.object(forKey: "LCQuickSwitchBlurStrength") as? Double
+        return CGFloat(min(max(stored ?? 0.7, 0), 1))
     }
 
     /// How far in (pt) a pull must reach to count as
@@ -1289,21 +1283,21 @@ class AppInfoProvider {
     }
 
     /// One stage veil, in whichever material her
-    /// setting picks. Frosted glass (her switch on): a
-    /// dark material blur whose strength lives in an
-    /// animator's fraction, so the pull scrubs the
-    /// blur itself, capped at her transparency's
-    /// complement — the stage keeps its colours but
+    /// slider picks. Frosted glass (slider above
+    /// zero): a dark material blur whose strength
+    /// lives in an animator's fraction, so the pull
+    /// scrubs the blur itself, capped at her slider's
+    /// strength — the stage keeps its colours but
     /// loses every detail that fought the icons, the
     /// way iOS blurs the whole stage for Spotlight and
-    /// long-press menus. Plain (her switch off): the
+    /// long-press menus. Plain (slider at zero): the
     /// black dim at a fifth, as it always was. Either
     /// kind only lives for the length of a gesture, so
     /// it costs nothing at rest.
 
     private func makeQuickSwitchVeil(in parent: UIView)
         -> (view: UIView, animator: UIViewPropertyAnimator?) {
-        if quickSwitchBlurEnabled {
+        if quickSwitchBlurStrength > 0 {
             let veil = UIVisualEffectView(effect: nil)
             veil.frame = parent.bounds
             veil.autoresizingMask = [.flexibleWidth, .flexibleHeight]

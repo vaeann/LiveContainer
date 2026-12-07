@@ -30309,6 +30309,29 @@
         }
       }
     },
+    "lc.settings.quickSwitchBlurStrength" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expanded Band Blur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开模糊程度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開模糊程度"
+          }
+        }
+      }
+    },
     "lc.settings.shakeToHideHandle" : {
       "extractionState" : "manual",
       "localizations" : {
