@@ -191,15 +191,27 @@ def update_json_file_nightly(repo_url, json_file, nightly_release):
 
     assets = nightly_release.get("assets", [])
     download_url = None
-    size = None
     for asset in assets:
         if asset["name"] == f"LiveContainer.ipa":
             download_url = asset["browser_download_url"]
-            size = asset["size"]
             break
 
-    if download_url is None or size is None:
+    if download_url is None:
         print("Error: IPA file not found in release assets.")
+        return
+
+    # The size must come from the just-built local package, not from
+    # the release object: this step runs BEFORE the new IPA is
+    # uploaded, so the release the API returns is still the previous
+    # build and its asset size is the old package's size (one version
+    # behind -- 361 recorded 359's size, 362 recorded 361's). The
+    # local LiveContainer.ipa is the new package this run will
+    # upload (downloaded by the "Download a Build Artifact" step
+    # above), so its size is always correct.
+    try:
+        size = os.path.getsize("LiveContainer.ipa")
+    except OSError as e:
+        print(f"Error getting local IPA size: {e}")
         return
 
     version_entry = {

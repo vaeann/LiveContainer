@@ -872,7 +872,7 @@ class AppInfoProvider {
     /// faint. Prepared when a spike lands (a shake is
     /// building) and again right after firing, so the
     /// next flip is immediate.
-    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .light)
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .medium)
 
     private func syncShakeListening() {
         if shakeToHideHandleEnabled {
@@ -908,17 +908,18 @@ class AppInfoProvider {
     /// One shake flips the handle: hide it at once (the
     /// same instant disappearance as a recall — Ann
     /// 2026-12-05), or bring it back with the frame pass.
-    /// A light haptic marks the flip so the shake is felt
-    /// even when the handle is out of sight. Only the
-    /// resting handle can be shaken: while the dock is
-    /// expanded the handle is not on screen, and while
-    /// the dock is not up there is nothing to hide — a
-    /// shake then does nothing at all, not even a tick.
+    /// A medium haptic (0.7, Weizhu's close-tick weight)
+    /// marks the flip so the shake is felt even when the
+    /// handle is out of sight. Only the resting handle
+    /// can be shaken: while the dock is expanded the
+    /// handle is not on screen, and while the dock is
+    /// not up there is nothing to hide — a shake then
+    /// does nothing at all, not even a tick.
     private func toggleShakeHandleHidden() {
         guard isVisible, isCollapsed else { return }
         let hidden = !shakeHandleHidden
         shakeHandleHidden = hidden
-        shakeHapticGenerator.impactOccurred()
+        shakeHapticGenerator.impactOccurred(intensity: 0.7)
         shakeHapticGenerator.prepare()
         if hidden {
             removeHiddenHandle()
@@ -2455,7 +2456,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// The flip's haptic, kept resident and warmed up —
     /// same reason as the dock's (a fresh generator each
     /// time waits tens of ms for the Taptic Engine).
-    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .light)
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .medium)
 
     /// The guest-side shake listener: the same two-spike
     /// detector as the host dock (two > 2.2 g spikes in
@@ -2695,7 +2696,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         guard handleWindow != nil, !isSuspended, !isDismissed else { return }
         let hidden = !isShakeHidden
         isShakeHidden = hidden
-        shakeHapticGenerator.impactOccurred()
+        shakeHapticGenerator.impactOccurred(intensity: 0.7)
         shakeHapticGenerator.prepare()
         if hidden {
             handleWindow?.isHidden = true
