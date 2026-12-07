@@ -23,6 +23,12 @@ struct LCMultitaskSettingView: View {
     // Default ON (Ann 2026-12-05): the ribbon is the
     // pull's behavior now, so the switch turns it off.
     @AppStorage("LCSideSwipeQuickSwitch", store: LCUtils.appGroupUserDefault) var sideSwipeQuickSwitch = true
+    // Shake to hide the handle (Ann 2026-12-07): off by
+    // default; a shake hides the resting handle, another
+    // shake brings it back. The hidden state itself is
+    // persisted by the dock manager, so it survives a
+    // restart.
+    @AppStorage("LCShakeToHideHandle", store: LCUtils.appGroupUserDefault) var shakeToHideHandle = false
     @State private var showBreathingColorPicker = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
@@ -143,6 +149,9 @@ struct LCMultitaskSettingView: View {
                 // the handle.
                 Toggle(isOn: $sideSwipeQuickSwitch) {
                     Text("lc.settings.sideSwipeQuickSwitch".loc)
+                }
+                Toggle(isOn: $shakeToHideHandle) {
+                    Text("lc.settings.shakeToHideHandle".loc)
                 }
             }
 

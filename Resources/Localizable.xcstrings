@@ -30309,6 +30309,29 @@
         }
       }
     },
+    "lc.settings.shakeToHideHandle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shake to Hide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摇一摇隐藏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搖一搖隱藏"
+          }
+        }
+      }
+    },
     "lc.settings.sideSwipeQuickSwitch" : {
       "extractionState" : "manual",
       "localizations" : {

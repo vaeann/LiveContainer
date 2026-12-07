@@ -9,6 +9,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import Combine
+import CoreMotion
 
 // MARK: - App Info Provider
 class AppInfoProvider {
@@ -381,11 +382,16 @@ class AppInfoProvider {
             name: UIDevice.orientationDidChangeNotification,
             object: nil
         )
+        // A shake-hidden handle from a previous launch
+        // stays hidden (the flag is persisted), and if
+        // the switch is already on, start listening now.
+        syncShakeListening()
     }
-    
+
     deinit {
         NotificationCenter.default.removeObserver(self)
         NotificationCenter.default.removeObserver(self, name: UIDevice.orientationDidChangeNotification, object: nil)
+        shakeMotionManager.stopDeviceMotionUpdates()
     }
 
     @objc private func deviceOrientationDidChange() {
@@ -399,6 +405,9 @@ class AppInfoProvider {
     @objc private func userDefaultsDidChange() {
         DispatchQueue.main.async {
             self.settingsChanged.toggle()
+            // The shake switch lands on the listener at
+            // once: on starts listening, off stops it.
+            self.syncShakeListening()
             // A breathing-light color picked in Settings
             // lands on the handle at once (Ann 2026-11-27):
             // it used to keep the old color until the dock
@@ -825,6 +834,84 @@ class AppInfoProvider {
         let defaults = LCUtils.appGroupUserDefault
         guard defaults.object(forKey: "LCSideSwipeQuickSwitch") != nil else { return true }
         return defaults.bool(forKey: "LCSideSwipeQuickSwitch")
+    }
+
+    // MARK: - Shake to hide the handle (Ann 2026-12-07)
+
+    /// The Settings switch. Off by default; while it is off
+    /// the motion listener is not even started.
+    private var shakeToHideHandleEnabled: Bool {
+        LCUtils.appGroupUserDefault.bool(forKey: "LCShakeToHideHandle")
+    }
+
+    /// Whether the handle is currently hidden by a shake.
+    /// Persisted (Ann's word: a hidden handle stays hidden
+    /// across restarts), so the frame pass reads it too —
+    /// see syncHiddenHandle's guard.
+    private var shakeHandleHidden: Bool {
+        get { LCUtils.appGroupUserDefault.bool(forKey: "LCShakeHandleHidden") }
+        set { LCUtils.appGroupUserDefault.set(newValue, forKey: "LCShakeHandleHidden") }
+    }
+
+    /// The shake listener. System motion events (motionEnded)
+    /// do not reach the host while a guest app is in front,
+    /// so the shake is read straight off the accelerometer:
+    /// device motion's userAcceleration is gravity-free, and
+    /// a shake is two hard spikes (> 2.2 g) inside 0.6 s.
+    /// One spike — a bump, a drop onto the table — is not
+    /// enough, and a 1.2 s cooldown keeps one shake from
+    /// toggling twice.
+    private let shakeMotionManager = CMMotionManager()
+    private var shakeSpikeTimes: [TimeInterval] = []
+    private var shakeCooldownUntil: TimeInterval = 0
+
+    private func syncShakeListening() {
+        if shakeToHideHandleEnabled {
+            guard shakeMotionManager.isDeviceMotionAvailable,
+                  !shakeMotionManager.isDeviceMotionActive else { return }
+            shakeMotionManager.deviceMotionUpdateInterval = 1.0 / 50.0
+            shakeMotionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let self, let motion else { return }
+                self.noteShakeSample(motion.userAcceleration, at: motion.timestamp)
+            }
+        } else if shakeMotionManager.isDeviceMotionActive {
+            shakeMotionManager.stopDeviceMotionUpdates()
+            shakeSpikeTimes.removeAll()
+        }
+    }
+
+    private func noteShakeSample(_ acceleration: CMAcceleration, at timestamp: TimeInterval) {
+        let magnitude = (acceleration.x * acceleration.x
+            + acceleration.y * acceleration.y
+            + acceleration.z * acceleration.z).squareRoot()
+        guard magnitude > 2.2, timestamp > shakeCooldownUntil else { return }
+        shakeSpikeTimes.append(timestamp)
+        shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
+        guard shakeSpikeTimes.count >= 2 else { return }
+        shakeSpikeTimes.removeAll()
+        shakeCooldownUntil = timestamp + 1.2
+        toggleShakeHandleHidden()
+    }
+
+    /// One shake flips the handle: hide it at once (the
+    /// same instant disappearance as a recall — Ann
+    /// 2026-12-05), or bring it back with the frame pass.
+    /// A light haptic marks the flip so the shake is felt
+    /// even when the handle is out of sight. Only the
+    /// resting handle can be shaken: while the dock is
+    /// expanded the handle is not on screen, and while
+    /// the dock is not up there is nothing to hide — a
+    /// shake then does nothing at all, not even a tick.
+    private func toggleShakeHandleHidden() {
+        guard isVisible, isCollapsed else { return }
+        let hidden = !shakeHandleHidden
+        shakeHandleHidden = hidden
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if hidden {
+            removeHiddenHandle()
+        } else {
+            updateDockFrame(animated: false)
+        }
     }
 
     /// Her frosted-glass switch for the quick switch's
@@ -1355,7 +1442,7 @@ class AppInfoProvider {
         // The last condition is the takeover guard: while an
         // external multitask UI （微珠） has the dock surface
         // hidden, no frame pass may resurrect the handle.
-        guard isDockHidden, isVisible, let parent = hostingController?.view.superview,
+        guard isDockHidden, isVisible, !shakeHandleHidden, let parent = hostingController?.view.superview,
               hostingController?.view.isHidden == false else {
             // Recall (or dismissal): the handle goes at once
             // (Ann 2026-12-05) — no fade as the dock springs
