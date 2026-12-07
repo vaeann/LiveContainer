@@ -865,6 +865,11 @@ class AppInfoProvider {
     private var shakeSpikeTimes: [TimeInterval] = []
     private var shakeCooldownUntil: TimeInterval = 0
 
+    /// A flip waiting for the hand to settle: set when a
+    /// shake is confirmed, fired 0.3 s after the last spike.
+    /// A new spike cancels it and starts a fresh window.
+    private var shakeSettleWorkItem: DispatchWorkItem?
+
     /// The flip's haptic, kept resident and warmed up
     /// (Weizhu's tap generator): a fresh generator each
     /// time waits tens of ms for the Taptic Engine to
@@ -872,7 +877,7 @@ class AppInfoProvider {
     /// faint. Prepared when a spike lands (a shake is
     /// building) and again right after firing, so the
     /// next flip is immediate.
-    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .rigid)
 
     private func syncShakeListening() {
         if shakeToHideHandleEnabled {
@@ -886,6 +891,8 @@ class AppInfoProvider {
         } else if shakeMotionManager.isDeviceMotionActive {
             shakeMotionManager.stopDeviceMotionUpdates()
             shakeSpikeTimes.removeAll()
+            shakeSettleWorkItem?.cancel()
+            shakeSettleWorkItem = nil
         }
     }
 
@@ -893,7 +900,16 @@ class AppInfoProvider {
         let magnitude = (acceleration.x * acceleration.x
             + acceleration.y * acceleration.y
             + acceleration.z * acceleration.z).squareRoot()
-        guard magnitude > 2.2, timestamp > shakeCooldownUntil else { return }
+        guard magnitude > 2.2 else { return }
+        // A spike while a flip is already waiting for the
+        // hand to settle means she is still shaking: push
+        // the flip later (reset the quiet window) instead
+        // of flipping mid-shake.
+        if shakeSettleWorkItem != nil {
+            scheduleShakeSettle()
+            return
+        }
+        guard timestamp > shakeCooldownUntil else { return }
         // A spike means a shake is building: warm the
         // haptic engine now so the flip's tick is immediate.
         shakeHapticGenerator.prepare()
@@ -902,24 +918,46 @@ class AppInfoProvider {
         guard shakeSpikeTimes.count >= 2 else { return }
         shakeSpikeTimes.removeAll()
         shakeCooldownUntil = timestamp + 1.2
-        toggleShakeHandleHidden()
+        // Shake confirmed — but do not flip yet. Wait for a
+        // quiet window (no spike for 0.3 s) so the flip and
+        // its tick land after her hand stops, like Weizhu's
+        // motionEnded. Flipping on the second spike fires
+        // mid-shake, when the hand's own motion masks the
+        // tick and it feels small / in the middle.
+        scheduleShakeSettle()
+    }
+
+    /// Wait for the hand to settle, then flip. A new spike
+    /// before the timer fires cancels it and starts a fresh
+    /// 0.3 s window (see noteShakeSample), so one long shake
+    /// still flips exactly once, after it ends.
+    private func scheduleShakeSettle() {
+        shakeSettleWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.shakeSettleWorkItem = nil
+            self.toggleShakeHandleHidden()
+        }
+        shakeSettleWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: workItem)
     }
 
     /// One shake flips the handle: hide it at once (the
     /// same instant disappearance as a recall — Ann
     /// 2026-12-05), or bring it back with the frame pass.
-    /// A medium haptic (0.7, Weizhu's close-tick weight)
-    /// marks the flip so the shake is felt even when the
-    /// handle is out of sight. Only the resting handle
-    /// can be shaken: while the dock is expanded the
-    /// handle is not on screen, and while the dock is
-    /// not up there is nothing to hide — a shake then
-    /// does nothing at all, not even a tick.
+    /// A rigid haptic (0.8 — Ann 2026-12-08: 0.7 still
+    /// felt small, bumped to 0.8; rigid for the crisp
+    /// keyboard-tick feel) marks the flip so the
+    /// shake is felt even when the handle is out of sight.
+    /// Only the resting handle can be shaken: while the
+    /// dock is expanded the handle is not on screen, and
+    /// while the dock is not up there is nothing to hide —
+    /// a shake then does nothing at all, not even a tick.
     private func toggleShakeHandleHidden() {
         guard isVisible, isCollapsed else { return }
         let hidden = !shakeHandleHidden
         shakeHandleHidden = hidden
-        shakeHapticGenerator.impactOccurred(intensity: 0.7)
+        shakeHapticGenerator.impactOccurred(intensity: 0.8)
         shakeHapticGenerator.prepare()
         if hidden {
             removeHiddenHandle()
@@ -2456,7 +2494,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// The flip's haptic, kept resident and warmed up —
     /// same reason as the dock's (a fresh generator each
     /// time waits tens of ms for the Taptic Engine).
-    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .rigid)
 
     /// The guest-side shake listener: the same two-spike
     /// detector as the host dock (two > 2.2 g spikes in
@@ -2471,6 +2509,11 @@ final class LCSingleTaskHandleKeeper: NSObject {
     private let shakeMotionManager = CMMotionManager()
     private var shakeSpikeTimes: [TimeInterval] = []
     private var shakeCooldownUntil: TimeInterval = 0
+
+    /// A flip waiting for the hand to settle: set when a
+    /// shake is confirmed, fired 0.3 s after the last spike.
+    /// A new spike cancels it and starts a fresh window.
+    private var shakeSettleWorkItem: DispatchWorkItem?
 
     override init() {
         super.init()
@@ -2670,6 +2713,8 @@ final class LCSingleTaskHandleKeeper: NSObject {
         } else if shakeMotionManager.isDeviceMotionActive {
             shakeMotionManager.stopDeviceMotionUpdates()
             shakeSpikeTimes.removeAll()
+            shakeSettleWorkItem?.cancel()
+            shakeSettleWorkItem = nil
         }
     }
 
@@ -2677,14 +2722,44 @@ final class LCSingleTaskHandleKeeper: NSObject {
         let magnitude = (acceleration.x * acceleration.x
             + acceleration.y * acceleration.y
             + acceleration.z * acceleration.z).squareRoot()
-        guard magnitude > 2.2, timestamp > shakeCooldownUntil else { return }
+        guard magnitude > 2.2 else { return }
+        // A spike while a flip is already waiting for the
+        // hand to settle means she is still shaking: push
+        // the flip later (reset the quiet window) instead
+        // of flipping mid-shake.
+        if shakeSettleWorkItem != nil {
+            scheduleShakeSettle()
+            return
+        }
+        guard timestamp > shakeCooldownUntil else { return }
         shakeHapticGenerator.prepare()
         shakeSpikeTimes.append(timestamp)
         shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
         guard shakeSpikeTimes.count >= 2 else { return }
         shakeSpikeTimes.removeAll()
         shakeCooldownUntil = timestamp + 1.2
-        toggleShakeHandleHidden()
+        // Shake confirmed — but do not flip yet. Wait for a
+        // quiet window (no spike for 0.3 s) so the flip and
+        // its tick land after her hand stops, like Weizhu's
+        // motionEnded. Flipping on the second spike fires
+        // mid-shake, when the hand's own motion masks the
+        // tick and it feels small / in the middle.
+        scheduleShakeSettle()
+    }
+
+    /// Wait for the hand to settle, then flip. A new spike
+    /// before the timer fires cancels it and starts a fresh
+    /// 0.3 s window (see noteShakeSample), so one long shake
+    /// still flips exactly once, after it ends.
+    private func scheduleShakeSettle() {
+        shakeSettleWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.shakeSettleWorkItem = nil
+            self.toggleShakeHandleHidden()
+        }
+        shakeSettleWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: workItem)
     }
 
     /// One shake flips this handle, same as the dock's:
@@ -2696,7 +2771,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         guard handleWindow != nil, !isSuspended, !isDismissed else { return }
         let hidden = !isShakeHidden
         isShakeHidden = hidden
-        shakeHapticGenerator.impactOccurred(intensity: 0.7)
+        shakeHapticGenerator.impactOccurred(intensity: 0.8)
         shakeHapticGenerator.prepare()
         if hidden {
             handleWindow?.isHidden = true
