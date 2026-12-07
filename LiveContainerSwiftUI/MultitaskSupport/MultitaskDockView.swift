@@ -865,6 +865,15 @@ class AppInfoProvider {
     private var shakeSpikeTimes: [TimeInterval] = []
     private var shakeCooldownUntil: TimeInterval = 0
 
+    /// The flip's haptic, kept resident and warmed up
+    /// (Weizhu's tap generator): a fresh generator each
+    /// time waits tens of ms for the Taptic Engine to
+    /// start, which is why the shake tick felt late or
+    /// faint. Prepared when a spike lands (a shake is
+    /// building) and again right after firing, so the
+    /// next flip is immediate.
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .light)
+
     private func syncShakeListening() {
         if shakeToHideHandleEnabled {
             guard shakeMotionManager.isDeviceMotionAvailable,
@@ -885,6 +894,9 @@ class AppInfoProvider {
             + acceleration.y * acceleration.y
             + acceleration.z * acceleration.z).squareRoot()
         guard magnitude > 2.2, timestamp > shakeCooldownUntil else { return }
+        // A spike means a shake is building: warm the
+        // haptic engine now so the flip's tick is immediate.
+        shakeHapticGenerator.prepare()
         shakeSpikeTimes.append(timestamp)
         shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
         guard shakeSpikeTimes.count >= 2 else { return }
@@ -906,7 +918,8 @@ class AppInfoProvider {
         guard isVisible, isCollapsed else { return }
         let hidden = !shakeHandleHidden
         shakeHandleHidden = hidden
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        shakeHapticGenerator.impactOccurred()
+        shakeHapticGenerator.prepare()
         if hidden {
             removeHiddenHandle()
         } else {
@@ -2426,6 +2439,59 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// run is ending anyway; never raise it again.
     private var isDismissed = false
 
+    /// The shake switch and the shared hidden flag, both
+    /// in the App Group defaults so host and guest read
+    /// the same values. The flag is the single source of
+    /// truth (Ann 2026-12-08): the multitask dock and
+    /// this handle both obey it.
+    private var shakeToggleEnabled: Bool {
+        LCUtils.appGroupUserDefault.bool(forKey: "LCShakeToHideHandle")
+    }
+    private var isShakeHidden: Bool {
+        get { LCUtils.appGroupUserDefault.bool(forKey: "LCShakeHandleHidden") }
+        set { LCUtils.appGroupUserDefault.set(newValue, forKey: "LCShakeHandleHidden") }
+    }
+
+    /// The flip's haptic, kept resident and warmed up —
+    /// same reason as the dock's (a fresh generator each
+    /// time waits tens of ms for the Taptic Engine).
+    private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .light)
+
+    /// The guest-side shake listener: the same two-spike
+    /// detector as the host dock (two > 2.2 g spikes in
+    /// 0.6 s, 1.2 s cooldown). The host's listener cannot
+    /// cover this handle — it lives in the guest process
+    /// and the host is suspended while a guest is in
+    /// front — so the keeper listens for itself. It runs
+    /// only while the handle is attached and not stood
+    /// down for a multitask session; the dock's listener
+    /// owns shakes while suspended, so one shake flips
+    /// once.
+    private let shakeMotionManager = CMMotionManager()
+    private var shakeSpikeTimes: [TimeInterval] = []
+    private var shakeCooldownUntil: TimeInterval = 0
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(userDefaultsDidChange),
+            name: UserDefaults.didChangeNotification,
+            object: LCUtils.appGroupUserDefault
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        shakeMotionManager.stopDeviceMotionUpdates()
+    }
+
+    @objc private func userDefaultsDidChange() {
+        DispatchQueue.main.async { [weak self] in
+            self?.syncShakeListening()
+        }
+    }
+
 
     private func bootstrap() {
         DispatchQueue.main.async { [weak self] in
@@ -2486,8 +2552,16 @@ final class LCSingleTaskHandleKeeper: NSObject {
         handleWindow = window
         self.handle = handle
         placeHandle()
-        window.isHidden = false
-        handle.fadeIn()
+        // The shared flag is the single source of truth
+        // (Ann 2026-12-08): a handle hidden by a shake in
+        // multitask stays hidden when a guest opens. The
+        // listener still starts below, so a shake can
+        // bring it back.
+        if !isShakeHidden {
+            window.isHidden = false
+            handle.fadeIn()
+        }
+        syncShakeListening()
     }
 
     /// Plant the handle at its remembered spot, mirroring
@@ -2537,6 +2611,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
     /// two handles never share the screen.
     func suspend() {
         isSuspended = true
+        syncShakeListening()
         handleWindow?.isHidden = true
     }
 
@@ -2547,7 +2622,12 @@ final class LCSingleTaskHandleKeeper: NSObject {
         guard !isDismissed else { return }
         if handleWindow != nil {
             placeHandle()
-            handleWindow?.isHidden = false
+            // A handle hidden by a shake stays hidden when
+            // the multitask session ends (Ann 2026-12-08).
+            if !isShakeHidden {
+                handleWindow?.isHidden = false
+            }
+            syncShakeListening()
         }
         // Ann's fork (2026-12-06): no else-branch
         // tryAttach here anymore. This used to conjure
@@ -2563,10 +2643,67 @@ final class LCSingleTaskHandleKeeper: NSObject {
 
     private func dismiss() {
         isDismissed = true
+        syncShakeListening()
         handle?.removeFromSuperview()
         handle = nil
         handleWindow?.isHidden = true
         handleWindow = nil
+    }
+
+    // MARK: - Shake to hide (guest side)
+
+    private func syncShakeListening() {
+        // handleWindow != nil keeps this listener out of
+        // the host process (the keeper exists there too,
+        // but its window is never attached — starting a
+        // motion listener there would burn battery for a
+        // toggle whose guard could never pass).
+        if shakeToggleEnabled, !isSuspended, !isDismissed, handleWindow != nil {
+            guard shakeMotionManager.isDeviceMotionAvailable,
+                  !shakeMotionManager.isDeviceMotionActive else { return }
+            shakeMotionManager.deviceMotionUpdateInterval = 1.0 / 50.0
+            shakeMotionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let self, let motion else { return }
+                self.noteShakeSample(motion.userAcceleration, at: motion.timestamp)
+            }
+        } else if shakeMotionManager.isDeviceMotionActive {
+            shakeMotionManager.stopDeviceMotionUpdates()
+            shakeSpikeTimes.removeAll()
+        }
+    }
+
+    private func noteShakeSample(_ acceleration: CMAcceleration, at timestamp: TimeInterval) {
+        let magnitude = (acceleration.x * acceleration.x
+            + acceleration.y * acceleration.y
+            + acceleration.z * acceleration.z).squareRoot()
+        guard magnitude > 2.2, timestamp > shakeCooldownUntil else { return }
+        shakeHapticGenerator.prepare()
+        shakeSpikeTimes.append(timestamp)
+        shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
+        guard shakeSpikeTimes.count >= 2 else { return }
+        shakeSpikeTimes.removeAll()
+        shakeCooldownUntil = timestamp + 1.2
+        toggleShakeHandleHidden()
+    }
+
+    /// One shake flips this handle, same as the dock's:
+    /// hide it at once, or bring it back. Only this
+    /// handle's own flips — the window must exist and
+    /// the handle must not be stood down for a multitask
+    /// session (the dock's listener owns shakes then).
+    private func toggleShakeHandleHidden() {
+        guard handleWindow != nil, !isSuspended, !isDismissed else { return }
+        let hidden = !isShakeHidden
+        isShakeHidden = hidden
+        shakeHapticGenerator.impactOccurred()
+        shakeHapticGenerator.prepare()
+        if hidden {
+            handleWindow?.isHidden = true
+        } else {
+            placeHandle()
+            handleWindow?.isHidden = false
+            handle?.fadeIn()
+        }
     }
 }
 
