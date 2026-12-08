@@ -22424,6 +22424,91 @@
         }
       }
     },
+    "lc.autoRefresh.logClear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Renewal Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空续签日志"
+          }
+        }
+      }
+    },
+    "lc.autoRefresh.logCopy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Renewal Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制续签日志"
+          }
+        }
+      }
+    },
+    "lc.autoRefresh.logEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No renewal log yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无续签日志"
+          }
+        }
+      }
+    },
+    "lc.autoRefresh.logTailNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing the last %lld lines; Copy exports the full log."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅显示最后 %lld 行，复制可导出全部日志。"
+          }
+        }
+      }
+    },
+    "lc.settings.autoRefreshLog" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renewal Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "续签日志"
+          }
+        }
+      }
+    },
     "lc.settings.behavior" : {
       "extractionState" : "manual",
       "localizations" : {

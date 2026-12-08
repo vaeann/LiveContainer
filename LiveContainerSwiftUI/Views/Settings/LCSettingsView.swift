@@ -149,6 +149,7 @@ struct LCSettingsView: View {
                             Text("lc.settings.autoRefresh".loc)
                         }
                         .onChange(of: autoRefreshEnabled) { enabled in
+                            LCAutoRefreshLog.log("设置页：静默续签开关\(enabled ? "打开" : "关闭")")
                             if enabled {
                                 Task { @MainActor in
                                     await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
@@ -164,10 +165,18 @@ struct LCSettingsView: View {
                                 Text("lc.settings.autoRefreshTiming".loc)
                             }
                             .pickerStyle(.menu)
-                            .onChange(of: autoRefreshLeadDays) { _ in
+                            .onChange(of: autoRefreshLeadDays) { days in
+                                LCAutoRefreshLog.log("设置页：提前天数改为 \(days) 天")
                                 Task { @MainActor in
                                     await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
                                 }
+                            }
+                            // 续签日志 (Ann 2026-12-09): debug
+                            // log of every silent-renewal action.
+                            NavigationLink {
+                                LCAutoRefreshLogView()
+                            } label: {
+                                Text("lc.settings.autoRefreshLog".loc)
                             }
                         }
                     } header: {

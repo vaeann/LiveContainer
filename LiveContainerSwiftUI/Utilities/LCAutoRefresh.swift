@@ -64,6 +64,7 @@ enum LCAutoRefresh
     {
         guard !installed else { return }
         installed = true
+        LCAutoRefreshLog.log("引擎已安装（开关\(isEnabled ? "开" : "关")，提前 \(leadDays) 天）")
 
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in
@@ -72,19 +73,80 @@ enum LCAutoRefresh
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in startBackgroundTimer() }
+            Task { @MainActor in
+                startBackgroundTimer()
+            }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in stopBackgroundTimer() }
+            Task { @MainActor in
+                stopBackgroundTimer()
+            }
         }
     }
 
+    /// Ann (2026-12-09): no per-minute polling. The
+    /// refresh time is known (nearest expiration minus
+    /// lead days), so arm one wake-up for that moment
+    /// (or the daily revalidation, whichever comes
+    /// first), check once, then re-arm from the updated
+    /// state. A skipped/busy round retries in 5 minutes
+    /// so joining Wi-Fi in the background still lands.
+    /// With no known expiration yet, check once now to
+    /// learn it, then arm.
     private static func startBackgroundTimer()
     {
         guard isEnabled, backgroundTimer == nil else { return }
-        let timer = Timer(timeInterval: 60, repeats: true) { _ in
+
+        let now = Date()
+        let knownExpiration = defaults.object(forKey: knownExpirationKey) as? Date
+        let dueDate = knownExpiration?.addingTimeInterval(-TimeInterval(leadDays) * 24 * 60 * 60)
+        let lastCheck = defaults.object(forKey: lastCheckKey) as? Date
+        let lastState = defaults.string(forKey: lastStateKey)
+
+        var wakeDate: Date?
+        if let dueDate
+        {
+            wakeDate = dueDate
+            if let lastCheck
+            {
+                let revalidationDate = lastCheck.addingTimeInterval(24 * 60 * 60)
+                if revalidationDate < wakeDate! { wakeDate = revalidationDate }
+                // Last round was skipped (cellular) or
+                // yielded to a manual task and the refresh
+                // time has passed: retry in 5 minutes.
+                if (lastState == "skippedNoJumps" || lastState == "busy"), dueDate <= now
+                {
+                    let retryDate = lastCheck.addingTimeInterval(5 * 60)
+                    if retryDate < wakeDate! || wakeDate! <= now { wakeDate = max(retryDate, now.addingTimeInterval(60)) }
+                }
+            }
+        }
+
+        guard let wakeDate, wakeDate > now else
+        {
+            // Due already (or expiration unknown): check
+            // once, then arm the next wake-up. Keep at
+            // least 5 minutes between background rounds
+            // so a throttled/backed-off check cannot spin.
+            let delay = lastCheck.map { max(60, 5 * 60 - now.timeIntervalSince($0)) } ?? 1
+            let timer = Timer(timeInterval: delay, repeats: false) { _ in
+                Task { @MainActor in
+                    backgroundTimer = nil
+                    await checkAndRefreshIfNeeded(isBackground: true)
+                    startBackgroundTimer()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            backgroundTimer = timer
+            return
+        }
+
+        LCAutoRefreshLog.log("后台检查已预约：\(LCAutoRefreshLog.dateString(wakeDate)) 查一次（应刷时间 \(LCAutoRefreshLog.dateString(dueDate))）")
+        let timer = Timer(timeInterval: wakeDate.timeIntervalSince(now), repeats: false) { _ in
             Task { @MainActor in
+                backgroundTimer = nil
                 await checkAndRefreshIfNeeded(isBackground: true)
+                startBackgroundTimer()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -101,8 +163,22 @@ enum LCAutoRefresh
 
     static func checkAndRefreshIfNeeded(isBackground: Bool, force: Bool = false) async
     {
-        guard #available(iOS 17.0, *) else { return }
-        guard isEnabled, !isRunning else { return }
+        if !isBackground || force { LCAutoRefreshLog.log("检查开始（\(isBackground ? "后台" : "前台")\(force ? "，强制" : "")，提前 \(leadDays) 天）") }
+        guard #available(iOS 17.0, *) else
+        {
+            LCAutoRefreshLog.log("检查跳过：系统低于 iOS 17")
+            return
+        }
+        guard isEnabled else
+        {
+            LCAutoRefreshLog.log("检查跳过：静默续签开关关闭")
+            return
+        }
+        guard !isRunning else
+        {
+            LCAutoRefreshLog.log("检查跳过：上一轮检查还在运行")
+            return
+        }
 
         let now = Date()
         let lastCheck = defaults.object(forKey: lastCheckKey) as? Date
@@ -116,7 +192,16 @@ enum LCAutoRefresh
         let revalidationDue = lastCheck.map { now.timeIntervalSince($0) >= 24 * 60 * 60 } ?? true
         if !force && !isDue && !revalidationDue
         {
+            if !isBackground { LCAutoRefreshLog.log("检查跳过：还没到续签时间（已知最近到期 \(LCAutoRefreshLog.dateString(knownExpiration))，应刷时间 \(LCAutoRefreshLog.dateString(dueDate))，还差 \(LCAutoRefreshLog.durationString(dueDate?.timeIntervalSince(now) ?? 0))）") }
             return
+        }
+        if force
+        {
+            LCAutoRefreshLog.log("强制检查：绕过省电闸与节流")
+        }
+        else if !isDue
+        {
+            LCAutoRefreshLog.log("每日复核：还没到续签时间，但距上次检查已满 24 小时，复核一次到期日")
         }
 
         // 已到期（或复核）才走到喊客体这一步，再按节流拦：
@@ -126,22 +211,33 @@ enum LCAutoRefresh
         let throttle: TimeInterval = (isBackground || lastState == "skippedNoJumps" || lastState == "busy") ? 5 * 60 : 60 * 60
         if !force, let lastCheck, now.timeIntervalSince(lastCheck) < throttle
         {
+            if !isBackground { LCAutoRefreshLog.log("检查跳过：节流中（上轮状态 \(lastState ?? "无")，节流间隔 \(LCAutoRefreshLog.durationString(throttle))，还差 \(LCAutoRefreshLog.durationString(throttle - now.timeIntervalSince(lastCheck)))）") }
             return
         }
         if let lastFailure = defaults.object(forKey: lastFailureKey) as? Date,
            now.timeIntervalSince(lastFailure) < 24 * 60 * 60
         {
+            if !isBackground { LCAutoRefreshLog.log("检查跳过：失败退避中（上次失败 \(LCAutoRefreshLog.dateString(lastFailure))，24 小时内不再试，还差 \(LCAutoRefreshLog.durationString(24 * 60 * 60 - now.timeIntervalSince(lastFailure)))）") }
             return
         }
         // 手动工作流占着单槽：让路且不记账，下次触发再试。
-        guard !bridgeIsWorkflowInProgress() else { return }
+        guard !bridgeIsWorkflowInProgress() else
+        {
+            if !isBackground { LCAutoRefreshLog.log("检查让路：手动续签任务正在进行，不记账，下次触发再试") }
+            return
+        }
 
         isRunning = true
         defer { isRunning = false }
 
         do
         {
+            LCAutoRefreshLog.log("喊内置 SideStore 检查/续签（提前 \(leadDays) 天）")
             let result = try await bridgePerformAutoRefresh(leadDays: leadDays)
+            let nearest = result.nearestExpiration > 0
+                ? LCAutoRefreshLog.dateString(Date(timeIntervalSince1970: result.nearestExpiration))
+                : "无"
+            LCAutoRefreshLog.log("SideStore 返回：状态 \(result.state)，刷新成功 \(result.refreshedCount) 个，失败 \(result.failedCount) 个，最近到期 \(nearest)，通知允许 \(result.noticeAllowed ? "是" : "否")")
             defaults.set(Date(), forKey: lastCheckKey)
             defaults.set(result.state, forKey: lastStateKey)
             if result.nearestExpiration > 0
@@ -150,6 +246,7 @@ enum LCAutoRefresh
             }
             else if result.state == "notNeeded"
             {
+                LCAutoRefreshLog.log("没有可续的应用名单，下次检查推迟到 24 小时后复核")
                 // 名单为空（没有可续的应用）：没有到期日可记，
                 // 用哨兵把下次检查推到 24 小时后复核，免得每个
                 // 节流窗口都喊客体查一遍空名单。
@@ -160,25 +257,38 @@ enum LCAutoRefresh
             switch result.state
             {
             case "skippedNoJumps":
+                LCAutoRefreshLog.log("本轮跳过：蜂窝下续签需开关数据，静默续签不执行")
                 postSkippedPillIfNeeded()
             case "refreshed":
                 if result.noticeAllowed
                 {
+                    LCAutoRefreshLog.log("续签成功，发出成功浮动条")
                     postPill(kind: "success",
                              message: "lc.autoRefresh.completed %lld".localizeWithFormat(result.refreshedCount),
                              persistent: false)
                 }
+                else
+                {
+                    LCAutoRefreshLog.log("续签成功，浮动条被通知设置压下，不提示")
+                }
             case "failed":
                 defaults.set(Date(), forKey: lastFailureKey)
+                LCAutoRefreshLog.log("续签失败，记 24 小时失败退避")
                 if result.noticeAllowed
                 {
                     let message = result.failedCount > 0
                         ? "lc.autoRefresh.failed %lld".localizeWithFormat(result.failedCount)
                         : "lc.autoRefresh.failedPlain".loc
+                    LCAutoRefreshLog.log("发出失败浮动条")
                     postPill(kind: "error", message: message, persistent: false)
+                }
+                else
+                {
+                    LCAutoRefreshLog.log("失败浮动条被通知设置压下，不提示")
                 }
             default:
                 // notNeeded 或手动形结果：静默，不打扰。
+                LCAutoRefreshLog.log("本轮无需续签（状态 \(result.state)），静默不提示")
                 break
             }
         }
@@ -190,12 +300,14 @@ enum LCAutoRefresh
             if bridgeIsWorkflowInProgress()
                 || error.localizedDescription.contains("另一个续签任务正在进行中")
             {
+                LCAutoRefreshLog.log("检查让路：手动任务抢先占槽（\(error.localizedDescription)），不记账")
                 return
             }
             // 超时（客体可能还在跑、系统通知随后会到）与客体
             // 拉起失败都记失败退避，免得反复撞上在跑的管线。
             defaults.set(Date(), forKey: lastCheckKey)
             defaults.set(Date(), forKey: lastFailureKey)
+            LCAutoRefreshLog.log("检查失败，记 24 小时失败退避：\(error.localizedDescription)")
             NSLog("[LCAutoRefresh] check failed: %@", error.localizedDescription)
         }
     }
@@ -208,8 +320,10 @@ enum LCAutoRefresh
         if let lastBanner = defaults.object(forKey: lastSkippedBannerKey) as? Date,
            now.timeIntervalSince(lastBanner) < 60 * 60
         {
+            LCAutoRefreshLog.log("跳过浮动条被 1 小时间隔压下（上次 \(LCAutoRefreshLog.dateString(lastBanner))），不重复提示")
             return
         }
+        LCAutoRefreshLog.log("发出跳过浮动条（黄色，常驻到点掉）")
         defaults.set(now, forKey: lastSkippedBannerKey)
         postPill(kind: "warning",
                  message: "lc.autoRefresh.skipped".loc,
@@ -272,6 +386,77 @@ enum LCAutoRefresh
                             failedCount: payload["failedCount"] as? Int ?? 0,
                             nearestExpiration: payload["nearestExpiration"] as? Double ?? 0)
     }
+}
+
+
+/// 静默续签调试日志（Ann 2026-12-09）：引擎每个动作记一行
+/// 到 App Group 下的 autorefresh.log，设置页「续签日志」
+/// 可看、复制、清空，方便排查时整段发给助手。写入走串行
+/// 队列、失败静默，绝不影响续签本身。不设上限（Ann
+/// 2026-12-09）：动作频率低，文件自然收尾，靠手动清空。
+enum LCAutoRefreshLog
+{
+    private static let queue = DispatchQueue(label: "lc.autorefresh.log")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }()
+
+    static var fileURL: URL
+    {
+        let root = LCPath.lcGroupDocPath.deletingLastPathComponent()
+        return root.appendingPathComponent("autorefresh.log")
+    }
+
+    static func dateString(_ date: Date?) -> String
+    {
+        date.map { formatter.string(from: $0) } ?? "未知"
+    }
+
+    static func durationString(_ seconds: TimeInterval) -> String
+    {
+        if seconds < 90 { return "\(Int(seconds.rounded())) 秒" }
+        if seconds < 90 * 60 { return "\(Int((seconds / 60).rounded())) 分钟" }
+        return String(format: "%.1f 小时", seconds / 3600)
+    }
+
+    static func log(_ message: String)
+    {
+        queue.async {
+            appendLine("\(formatter.string(from: Date())) \(message)")
+        }
+    }
+
+    /// 清空后留一行带时间戳的记录，方便对照排查时段；
+    /// 同步执行，日志页随即刷新能看到这一行。
+    static func clear()
+    {
+        queue.sync {
+            try? FileManager.default.removeItem(at: fileURL)
+            appendLine("\(formatter.string(from: Date())) 日志已清空")
+        }
+    }
+
+    private static func appendLine(_ line: String)
+    {
+        let url = fileURL
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        guard let data = (line + "\n").data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url)
+        {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        }
+        else
+        {
+            try? data.write(to: url)
+        }
+    }
+
 }
 
 /// 与 SideStoreSupport 里 LCAutoRefreshBridge 同形的动态协议，
