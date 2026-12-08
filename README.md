@@ -143,11 +143,8 @@ Open Xcode, edit `DEVELOPMENT_TEAM[config=Debug]` in `xcconfigs/Global.xcconfig`
 - A simple tweak injector, which loads CydiaSubstrate and loads tweaks.
 - Injected to every app you install in LiveContainer.
 
-### ZSign
-- The app signer shipped with LiveContainer.
-- Originally made by [zhlynn](https://github.com/zhlynn/zsign).
-- LiveContainer uses [Feather's](https://github.com/khcrysalis/Feather) version of ZSign modified by khcrysalis.
-- Changes are made to meet LiveContainer's needs.
+### codesign
+- Uses Apple's Security.framework to sign apps and tweaks on-device.
 
 ## How does it work?
 
@@ -215,6 +212,5 @@ Open Xcode, edit `DEVELOPMENT_TEAM[config=Debug]` in `xcconfigs/Global.xcconfig`
 - @slds1 for dynamic color feature
 - @Vishram1123 for iOS 26+ JIT Script Support
 - @StephenDev0 for AltStore source support
-
-
-
+- @SideStore for P12 pasring code
+- @claration for original Security.framework signer implementation
