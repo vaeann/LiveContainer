@@ -216,6 +216,12 @@ struct LCTweakFolderView : View {
                                 Spacer()
                             }
                         }
+                        // Ann (2026-12-09): fixed-width icon
+                        // column so the wide folder glyph
+                        // lines up with the narrower dylib
+                        // glyphs instead of crowding the
+                        // signed mark.
+                        .labelStyle(LCTweakRowLabelStyle())
                         .opacity(tweakItem.isEnabled ? 1 : 0.4)
                         if tweakItem.displayName != "TweakLoader.dylib" {
                             Toggle("", isOn: Binding(
@@ -567,5 +573,19 @@ struct LCTweaksView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
 
+    }
+}
+
+/// Row label with a fixed-width icon column: SF Symbols
+/// have different intrinsic widths (folder.fill is much
+/// wider than building.columns.fill), so plain Labels
+/// start at different x positions row to row.
+private struct LCTweakRowLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon
+                .frame(width: 28, alignment: .center)
+            configuration.title
+        }
     }
 }
