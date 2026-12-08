@@ -142,6 +142,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @State var batchSummaryShow = false
     @State var batchSummaryText = ""
     @State var isInstallQueueRunning = false
+    // 静默续签浮动条 (Ann 2026-12-08): one at a time, same
+    // pill as the sources page. Success/failure auto-dismiss
+    // in three seconds; the skipped warning stays until tapped.
+    @State private var autoRefreshToast: LCSourceToastData?
+    @State private var autoRefreshToastDismissTask: Task<Void, Never>?
     // when true, the next install silently replaces the same-bundle app
     // instead of asking which bundle to replace
     @State var autoReplaceNextInstall = false
@@ -631,10 +636,55 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 Task { await launchAppWithBundleId(bundleId: bundleID, container: nil) }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.AutoRefreshPillNotification)) { obj in
+            // 静默续签结局浮动条：引擎发 kind/message/persistent。
+            if let payload = obj.object as? [String: Any],
+               let kindRaw = payload["kind"] as? String,
+               let message = payload["message"] as? String {
+                let kind: LCToastKind = kindRaw == "success" ? .success : (kindRaw == "error" ? .error : .warning)
+                showAutoRefreshToast(kind, message, persistent: payload["persistent"] as? Bool ?? false)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let autoRefreshToast {
+                LCSourceToastView(toast: autoRefreshToast) {
+                    dismissAutoRefreshToast()
+                }
+                .padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(1)
+                .onTapGesture {
+                    dismissAutoRefreshToast()
+                }
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: autoRefreshToast?.id)
         .searchable(text: $searchContext.query)
 
     }
     
+    // MARK: - 静默续签浮动条
+
+    private func showAutoRefreshToast(_ kind: LCToastKind, _ message: String, persistent: Bool) {
+        let toast = LCSourceToastData(kind: kind, message: message, undo: nil)
+        autoRefreshToast = toast
+        autoRefreshToastDismissTask?.cancel()
+        autoRefreshToastDismissTask = nil
+        if !persistent {
+            autoRefreshToastDismissTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard !Task.isCancelled, autoRefreshToast?.id == toast.id else { return }
+                autoRefreshToast = nil
+            }
+        }
+    }
+
+    private func dismissAutoRefreshToast() {
+        autoRefreshToastDismissTask?.cancel()
+        autoRefreshToastDismissTask = nil
+        autoRefreshToast = nil
+    }
+
     var JITEnablingModal : some View {
         NavigationView {
             ScrollViewReader { proxy in

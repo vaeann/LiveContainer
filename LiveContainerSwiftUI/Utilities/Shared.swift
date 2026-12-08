@@ -314,6 +314,10 @@ extension NSNotification {
     static let OpenInstalledAppNotification = Notification.Name.init("OpenInstalledAppNotification")
     static let MultitaskRunningAppsChanged = Notification.Name.init("MultitaskRunningAppsChanged")
     static let MultitaskCloseWindowRequested = Notification.Name.init("MultitaskCloseWindowRequested")
+    /// 静默续签浮动条（Ann 2026-12-08）：object 是字典
+    /// kind（success/warning/error）/ message / persistent，
+    /// 应用列表收到后在顶部飘一条提醒。
+    static let AutoRefreshPillNotification = Notification.Name.init("AutoRefreshPillNotification")
 }
 
 public enum LCTabIdentifier: Hashable {

@@ -88,6 +88,15 @@ public func performCellularWorkflowIntent(identifier: String, mangledTypeName: S
     }
 }
 
+/// 静默续签（LC 自动续签）的让路信号：手动工作流正占着单等待槽
+/// 时为真，自动续签本轮直接让路、下次再试。只看得见宿主侧等待
+/// 槽——客体内手动刷新、老口刷新不在此列，靠客体侧开关数据判断
+/// 与单槽报错兜底（简化版取舍，Ann 2026-12-08）。
+@available(iOS 17.0, *)
+public func isCellularWorkflowInProgress() -> Bool {
+    return RefreshHandler.shared.workflowContinuation != nil
+}
+
 
 class RefreshHandler: NSObject, RefreshServer {
     var c: UnsafeContinuation<(), any Error>? = nil
@@ -223,7 +232,7 @@ class RefreshHandler: NSObject, RefreshServer {
         }
 
         if workflowContinuation != nil {
-            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "另一个蜂窝续签工作流任务正在进行中。"])
+            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "另一个续签任务正在进行中，请稍后再试。"])
         }
 
         if listener == nil {
@@ -313,7 +322,7 @@ class RefreshHandler: NSObject, RefreshServer {
         }
     }
 
-    func finishCellularWorkflow(withContinuation continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool, error: String?) {
+    func finishCellularWorkflow(withContinuation continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool, state: String, noticeAllowed: Bool, refreshedCount: Int, failedCount: Int, nearestExpiration: Double, error: String?) {
         // 先更新纸条缓存：就算等待方已经超时离场，迟到的结果也能让
         // 后续的 EntityQuery 与「下一步」超时兜底用上最新状态。
         if #available(iOS 17.0, *), error == nil, !continuation.isEmpty {
@@ -329,7 +338,7 @@ class RefreshHandler: NSObject, RefreshServer {
         if let error {
             c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
         } else {
-            c.resume(returning: CellularWorkflowForwardResult(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished, boolValue: boolValue))
+            c.resume(returning: CellularWorkflowForwardResult(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished, boolValue: boolValue, state: state, noticeAllowed: noticeAllowed, refreshedCount: refreshedCount, failedCount: failedCount, nearestExpiration: nearestExpiration))
         }
     }
 

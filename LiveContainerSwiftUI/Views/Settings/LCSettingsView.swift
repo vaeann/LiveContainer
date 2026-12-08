@@ -79,6 +79,14 @@ struct LCSettingsView: View {
     @AppStorage("LCSaveDownloadedPackages") var saveDownloadedPackages = true
     @AppStorage("LCDownloadsPageEnabled") var downloadsPageEnabled = true
 
+    // 静默续签（Ann 2026-12-08）：开关与续签时机，与引擎
+    // LCAutoRefresh 同键同组。仅二合一（带内置 SideStore）
+    // 显示本区，独立版没有客体可刷。
+    @AppStorage("LCAutoRefreshEnabled", store: LCUtils.appGroupUserDefault) var autoRefreshEnabled = false
+    @AppStorage("LCAutoRefreshLeadDays", store: LCUtils.appGroupUserDefault) var autoRefreshLeadDays = 3
+    private let hasBuiltInSideStore = FileManager.default.fileExists(
+        atPath: Bundle.main.bundleURL.appendingPathComponent("Frameworks/SideStoreApp.framework").path)
+
     @State private var isViewAppeared = false
     
     let storeName = LCUtils.getStoreName()
@@ -128,6 +136,38 @@ struct LCSettingsView: View {
                         Text("lc.settings.jitLess".loc)
                     } footer: {
                         Text("lc.settings.jitLessDesc".loc)
+                    }
+                }
+                // 静默续签 (Ann 2026-12-08): expiry-driven
+                // auto-renew through the built-in SideStore.
+                // Combined build + iOS 17 only; hidden in the
+                // second instance so two LCs never race.
+                if #available(iOS 17.0, *), hasBuiltInSideStore, sharedModel.multiLCStatus != 2 {
+                    Section {
+                        Toggle(isOn: $autoRefreshEnabled) {
+                            Text("lc.settings.autoRefresh".loc)
+                        }
+                        .onChange(of: autoRefreshEnabled) { enabled in
+                            if enabled {
+                                Task { @MainActor in
+                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false)
+                                }
+                            }
+                        }
+                        if autoRefreshEnabled {
+                            Picker(selection: $autoRefreshLeadDays) {
+                                ForEach(2...6, id: \.self) { days in
+                                    Text("lc.settings.autoRefreshLeadDays %lld".localizeWithFormat(days)).tag(days)
+                                }
+                            } label: {
+                                Text("lc.settings.autoRefreshTiming".loc)
+                            }
+                            .pickerStyle(.menu)
+                        }
+                    } header: {
+                        Text("lc.settings.autoRefresh".loc)
+                    } footer: {
+                        Text("lc.settings.autoRefreshDesc".loc)
                     }
                 }
                 // Background & Multitasking (Ann 2026-11-27):
