@@ -142,7 +142,8 @@ struct LCSettingsView: View {
                 // auto-renew through the built-in SideStore.
                 // Combined build + iOS 17 only; hidden in the
                 // second instance so two LCs never race.
-                if #available(iOS 17.0, *), hasBuiltInSideStore, sharedModel.multiLCStatus != 2 {
+                if hasBuiltInSideStore, sharedModel.multiLCStatus != 2,
+                   ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 17, minorVersion: 0, patchVersion: 0)) {
                     Section {
                         Toggle(isOn: $autoRefreshEnabled) {
                             Text("lc.settings.autoRefresh".loc)

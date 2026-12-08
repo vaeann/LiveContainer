@@ -40,9 +40,7 @@ import Intents
         // 静默续签（Ann 2026-12-08）：装前台/后台检查触发。
         // 开关默认关，装观察者本身无副作用；仅 iOS 17+ 有
         // 对应客体动作。
-        if #available(iOS 17.0, *) {
-            LCAutoRefresh.install()
-        }
+        LCAutoRefresh.install()
 
         // 内置 SideStore 翻译插件的部署（仅二合一包带 base64 资源，
         // 独立版自动跳过）。

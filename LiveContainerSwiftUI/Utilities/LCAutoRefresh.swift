@@ -29,7 +29,8 @@ import Foundation
 import UIKit
 import SideStoreSupport
 
-@available(iOS 17.0, *)
+// 不标 @available：设置页在 iOS 15 部署目标下引用本引擎，
+// 可用性在 checkAndRefreshIfNeeded 入口统一把关。
 @MainActor
 enum LCAutoRefresh
 {
@@ -101,6 +102,7 @@ enum LCAutoRefresh
 
     static func checkAndRefreshIfNeeded(isBackground: Bool) async
     {
+        guard #available(iOS 17.0, *) else { return }
         guard isEnabled, !isRunning else { return }
 
         let now = Date()
