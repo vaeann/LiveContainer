@@ -917,7 +917,7 @@ class AppInfoProvider {
         shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
         guard shakeSpikeTimes.count >= 2 else { return }
         shakeSpikeTimes.removeAll()
-        shakeCooldownUntil = timestamp + 1.2
+        shakeCooldownUntil = timestamp + 1.0
         // Shake confirmed — but do not flip yet. Wait for a
         // quiet window (no spike for 0.3 s) so the flip and
         // its tick land after her hand stops, like Weizhu's
@@ -957,7 +957,7 @@ class AppInfoProvider {
         guard isVisible, isCollapsed else { return }
         let hidden = !shakeHandleHidden
         shakeHandleHidden = hidden
-        shakeHapticGenerator.impactOccurred(intensity: 0.8)
+        shakeHapticGenerator.impactOccurred(intensity: 1.0)
         shakeHapticGenerator.prepare()
         if hidden {
             removeHiddenHandle()
@@ -2737,7 +2737,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         shakeSpikeTimes.removeAll { timestamp - $0 > 0.6 }
         guard shakeSpikeTimes.count >= 2 else { return }
         shakeSpikeTimes.removeAll()
-        shakeCooldownUntil = timestamp + 1.2
+        shakeCooldownUntil = timestamp + 1.0
         // Shake confirmed — but do not flip yet. Wait for a
         // quiet window (no spike for 0.3 s) so the flip and
         // its tick land after her hand stops, like Weizhu's
@@ -2771,7 +2771,7 @@ final class LCSingleTaskHandleKeeper: NSObject {
         guard handleWindow != nil, !isSuspended, !isDismissed else { return }
         let hidden = !isShakeHidden
         isShakeHidden = hidden
-        shakeHapticGenerator.impactOccurred(intensity: 0.8)
+        shakeHapticGenerator.impactOccurred(intensity: 1.0)
         shakeHapticGenerator.prepare()
         if hidden {
             handleWindow?.isHidden = true

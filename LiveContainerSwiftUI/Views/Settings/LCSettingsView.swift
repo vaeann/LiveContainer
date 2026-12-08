@@ -151,7 +151,7 @@ struct LCSettingsView: View {
                         .onChange(of: autoRefreshEnabled) { enabled in
                             if enabled {
                                 Task { @MainActor in
-                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false)
+                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
                                 }
                             }
                         }
@@ -164,6 +164,11 @@ struct LCSettingsView: View {
                                 Text("lc.settings.autoRefreshTiming".loc)
                             }
                             .pickerStyle(.menu)
+                            .onChange(of: autoRefreshLeadDays) { _ in
+                                Task { @MainActor in
+                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
+                                }
+                            }
                         }
                     } header: {
                         Text("lc.settings.autoRefresh".loc)

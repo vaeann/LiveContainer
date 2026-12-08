@@ -99,7 +99,7 @@ enum LCAutoRefresh
 
     // MARK: - 检查与刷新
 
-    static func checkAndRefreshIfNeeded(isBackground: Bool) async
+    static func checkAndRefreshIfNeeded(isBackground: Bool, force: Bool = false) async
     {
         guard #available(iOS 17.0, *) else { return }
         guard isEnabled, !isRunning else { return }
@@ -114,7 +114,7 @@ enum LCAutoRefresh
         let dueDate = knownExpiration?.addingTimeInterval(-TimeInterval(leadDays) * 24 * 60 * 60)
         let isDue = dueDate.map { now >= $0 } ?? true
         let revalidationDue = lastCheck.map { now.timeIntervalSince($0) >= 24 * 60 * 60 } ?? true
-        if !isDue && !revalidationDue
+        if !force && !isDue && !revalidationDue
         {
             return
         }
@@ -124,7 +124,7 @@ enum LCAutoRefresh
         // （连上 Wi-Fi 打开 LC 能及时补刷）。
         let lastState = defaults.string(forKey: lastStateKey)
         let throttle: TimeInterval = (isBackground || lastState == "skippedNoJumps" || lastState == "busy") ? 5 * 60 : 60 * 60
-        if let lastCheck, now.timeIntervalSince(lastCheck) < throttle
+        if !force, let lastCheck, now.timeIntervalSince(lastCheck) < throttle
         {
             return
         }
