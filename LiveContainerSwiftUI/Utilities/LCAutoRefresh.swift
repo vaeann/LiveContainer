@@ -27,7 +27,6 @@
 
 import Foundation
 import UIKit
-import SideStoreSupport
 
 // 不标 @available：设置页在 iOS 15 部署目标下引用本引擎，
 // 可用性在 checkAndRefreshIfNeeded 入口统一把关。
@@ -135,17 +134,14 @@ enum LCAutoRefresh
             return
         }
         // 手动工作流占着单槽：让路且不记账，下次触发再试。
-        guard !isCellularWorkflowInProgress() else { return }
+        guard !bridgeIsWorkflowInProgress() else { return }
 
         isRunning = true
         defer { isRunning = false }
 
         do
         {
-            let result = try await performCellularWorkflowIntent(
-                identifier: "RefreshAllAppsWorkflowIntent",
-                mangledTypeName: "9SideStore28RefreshAllAppsWorkflowIntentV",
-                continuation: "autoRefresh:\(leadDays)")
+            let result = try await bridgePerformAutoRefresh(leadDays: leadDays)
             defaults.set(Date(), forKey: lastCheckKey)
             defaults.set(result.state, forKey: lastStateKey)
             if result.nearestExpiration > 0
@@ -191,7 +187,7 @@ enum LCAutoRefresh
             // 竞态窗口里手动任务抢先占槽：让路不记账。手动任务
             // 可能在 catch 执行前已结束、槽已空，所以除查槽外
             // 再认单槽报错原文。
-            if isCellularWorkflowInProgress()
+            if bridgeIsWorkflowInProgress()
                 || error.localizedDescription.contains("另一个续签任务正在进行中")
             {
                 return
@@ -226,4 +222,62 @@ enum LCAutoRefresh
             name: NSNotification.AutoRefreshPillNotification,
             object: ["kind": kind, "message": message, "persistent": persistent] as [String: Any])
     }
+
+    // MARK: - 到 SideStoreSupport 的动态桥
+    //
+    // 本框架不能直接 import SideStoreSupport（桥接头文件与
+    // LiveContainerShared 的 LCSharedUtils 声明重复，365/366
+    // 编译失败实测），改按类名动态查找框架里的
+    // LCAutoRefreshBridge——运行时同进程，类必然在场。
+
+    private struct BridgeResult
+    {
+        var state: String
+        var noticeAllowed: Bool
+        var refreshedCount: Int
+        var failedCount: Int
+        var nearestExpiration: Double
+    }
+
+    private static var bridgeClass: LCAutoRefreshBridgeProtocol.Type?
+    {
+        NSClassFromString("LCAutoRefreshBridge") as? LCAutoRefreshBridgeProtocol.Type
+    }
+
+    private static func bridgeIsWorkflowInProgress() -> Bool
+    {
+        bridgeClass?.isWorkflowInProgress() ?? false
+    }
+
+    private static func bridgePerformAutoRefresh(leadDays: Int) async throws -> BridgeResult
+    {
+        guard let bridgeClass else
+        {
+            throw NSError(domain: "LCAutoRefresh", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "静默续签桥不可用。"])
+        }
+        let payload: [String: Any] = await withCheckedContinuation { continuation in
+            bridgeClass.performAutoRefresh(leadDays: leadDays) { payload in
+                continuation.resume(returning: payload)
+            }
+        }
+        if let message = payload["error"] as? String
+        {
+            throw NSError(domain: "LCAutoRefresh", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        return BridgeResult(state: payload["state"] as? String ?? "",
+                            noticeAllowed: payload["noticeAllowed"] as? Bool ?? false,
+                            refreshedCount: payload["refreshedCount"] as? Int ?? 0,
+                            failedCount: payload["failedCount"] as? Int ?? 0,
+                            nearestExpiration: payload["nearestExpiration"] as? Double ?? 0)
+    }
+}
+
+/// 与 SideStoreSupport 里 LCAutoRefreshBridge 同形的动态协议，
+/// 只用于按类名查找后调用，不产生链接依赖。
+@objc protocol LCAutoRefreshBridgeProtocol
+{
+    static func isWorkflowInProgress() -> Bool
+    static func performAutoRefresh(leadDays: Int, completion: @escaping ([String: Any]) -> Void)
 }

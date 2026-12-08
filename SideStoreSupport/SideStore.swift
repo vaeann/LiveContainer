@@ -98,6 +98,52 @@ public func isCellularWorkflowInProgress() -> Bool {
 }
 
 
+/// 静默续签引擎（LiveContainerSwiftUI）到转发入口的桥。
+/// SwiftUI 框架不能直接 import SideStoreSupport：会把本框架
+/// 的桥接头文件拖进来，与 LiveContainerShared 的 LCSharedUtils
+/// 声明重复、编译失败（365/366 实测）。引擎改用类名动态查找
+/// 本桥，运行时同进程直达，不需要链接依赖。
+@objc(LCAutoRefreshBridge)
+public final class LCAutoRefreshBridge: NSObject
+{
+    @objc public static func isWorkflowInProgress() -> Bool
+    {
+        if #available(iOS 17.0, *)
+        {
+            return isCellularWorkflowInProgress()
+        }
+        return false
+    }
+
+    @objc public static func performAutoRefresh(leadDays: Int, completion: @escaping ([String: Any]) -> Void)
+    {
+        guard #available(iOS 17.0, *) else
+        {
+            completion(["error": "iOS 17 required"])
+            return
+        }
+        Task
+        {
+            do
+            {
+                let result = try await performCellularWorkflowIntent(
+                    identifier: "RefreshAllAppsWorkflowIntent",
+                    mangledTypeName: "9SideStore28RefreshAllAppsWorkflowIntentV",
+                    continuation: "autoRefresh:\(leadDays)")
+                completion(["state": result.state,
+                            "noticeAllowed": result.noticeAllowed,
+                            "refreshedCount": result.refreshedCount,
+                            "failedCount": result.failedCount,
+                            "nearestExpiration": result.nearestExpiration])
+            }
+            catch
+            {
+                completion(["error": error.localizedDescription])
+            }
+        }
+    }
+}
+
 class RefreshHandler: NSObject, RefreshServer {
     var c: UnsafeContinuation<(), any Error>? = nil
     var workflowContinuation: UnsafeContinuation<CellularWorkflowForwardResult, any Error>? = nil
