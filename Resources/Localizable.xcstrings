@@ -22269,19 +22269,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checks when LiveContainer opens and renews apps that are about to expire. On cellular, SideStore Silent must be on, otherwise the round is skipped."
+            "value" : "Checks when LiveContainer opens and renews apps that are about to expire. Wi-Fi only; on cellular alone the round is skipped until Wi-Fi is back."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 LC 时检查，有应用快到期就自动续签。蜂窝下需 SideStore 静默开着，否则跳过。"
+            "value" : "打开 LC 时有应用快到期就自动续签。仅 Wi-Fi 下进行，纯蜂窝时跳过，等连上 Wi-Fi 再续。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開 LC 時檢查，有應用快到期就自動續簽。蜂窩下需 SideStore 靜默開著，否則跳過。"
+            "value" : "打開 LC 時檢查，有應用快到期就自動續簽。僅 Wi-Fi 下進行，純蜂窩時跳過，等連上 Wi-Fi 再續。"
           }
         }
       }
