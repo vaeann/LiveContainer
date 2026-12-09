@@ -117,6 +117,7 @@ struct LCSourceInstallButton: View {
                         .trim(from: 0, to: CGFloat(min(max(downloadHelper.downloadProgress, 0), 1)))
                         .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.3), value: downloadHelper.downloadProgress)
                     Image(systemName: (isActiveHere && downloadHelper.isPaused) ? "play.fill" : "pause.fill")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(tint)

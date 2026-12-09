@@ -577,7 +577,10 @@ struct DownloadCapsule : View {
                 if helper.isDownloading {
                     if helper.totalSize > 0 {
                         ProgressView(value: clampedProgress, total: 1)
+                            .animation(.easeOut(duration: 0.3), value: clampedProgress)
                         Text("\(helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) \(Int(clampedProgress * 100))%\(remainingSuffix)")
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.3), value: Int(clampedProgress * 100))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -593,6 +596,7 @@ struct DownloadCapsule : View {
                     // progress instead of disappearing until the
                     // next download starts.
                     ProgressView(value: min(max(helper.installProgressPercentage, 0), 1), total: 1)
+                        .animation(.easeOut(duration: 0.3), value: helper.installProgressPercentage)
                     Text("lc.download.installing".loc + remainingSuffix)
                         .font(.caption)
                         .foregroundStyle(.secondary)
