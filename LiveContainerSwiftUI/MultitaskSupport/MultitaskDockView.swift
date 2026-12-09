@@ -810,6 +810,8 @@ class AppInfoProvider {
     /// end, or in past half the screen — and releasing
     /// now goes home instead of switching.
     private var quickSwitchHomeArmed = false
+    private var quickSwitchSelectionFrozen = false
+    private var quickSwitchPastInward = false
     /// The slide's haptics (Ann 2026-12-07): a
     /// selection tick when - and only when - the
     /// selection steps. The tick IS the release
@@ -1136,7 +1138,20 @@ class AppInfoProvider {
         let inwardX = strip.isOnRightSide ? -Double(travel.x) : Double(travel.x)
         let overIn = max(0, inwardX - Double(dockWidth))
         let endFade = min(max(overTop, overBottom) / 0.9, 1)
-        let inFade = min(overIn / 90, 1)
+        let inFade = min(overIn / (0.9 * Double(strip.slotPitch)), 1)
+        // Inward wall tick (Ann 2026-12-09): crossing
+        // one dock width inward starts the home fade;
+        // tick once per trip, same as the end walls.
+        if progress >= 1 {
+            if overIn > 0 {
+                if !quickSwitchPastInward {
+                    quickSwitchPastInward = true
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.6)
+                }
+            } else {
+                quickSwitchPastInward = false
+            }
+        }
         let fade = max(endFade, inFade)
         let armed = progress >= 1 && fade >= 1
         if armed, !quickSwitchHomeArmed {
@@ -1157,11 +1172,16 @@ class AppInfoProvider {
         // step stay where they were when the fade
         // completed; retreating into view resumes from
         // there.
-        // Freeze from the moment the fade starts, not
-        // only once it completes (Ann 2026-12-09):
-        // heading home, vertical selection locks as
-        // soon as the column begins to hide.
-        if progress >= 1, fade > 0 {
+        // Freeze with hysteresis (Ann 2026-12-09):
+        // locking the instant the fade started caught
+        // ordinary diagonal drift. Lock once the fade
+        // passes 35% (clearly heading home), unlock
+        // only back under 15%.
+        if progress >= 1 {
+            if fade > 0.35 { quickSwitchSelectionFrozen = true }
+            else if fade < 0.15 { quickSwitchSelectionFrozen = false }
+        }
+        if quickSwitchSelectionFrozen {
             return
         }
         quickSwitchPosition = clamped
@@ -1264,6 +1284,8 @@ class AppInfoProvider {
         quickSwitchPastStart = false
         quickSwitchPastEnd = false
         quickSwitchHomeArmed = false
+        quickSwitchSelectionFrozen = false
+        quickSwitchPastInward = false
 
         // The whole stage veils over under the ribbon
         // (Ann 2026-11-30: a full veil, no plate or
@@ -1428,6 +1450,8 @@ class AppInfoProvider {
         quickSwitchDimAnimator = nil
         quickSwitchStops = []
         quickSwitchHomeArmed = false
+        quickSwitchSelectionFrozen = false
+        quickSwitchPastInward = false
         quickSwitchSelectionFeedback = nil
         let handle = hiddenHandle
         UIView.animate(withDuration: 0.18, animations: {
@@ -1458,6 +1482,8 @@ class AppInfoProvider {
         quickSwitchDimAnimator = nil
         quickSwitchStops = []
         quickSwitchHomeArmed = false
+        quickSwitchSelectionFrozen = false
+        quickSwitchPastInward = false
         quickSwitchSelectionFeedback = nil
         let progress = strip.revealProgress
         guard progress > 0.01 else {
