@@ -579,7 +579,6 @@ struct DownloadCapsule : View {
                         ProgressView(value: clampedProgress, total: 1)
                             .animation(.easeOut(duration: 0.3), value: clampedProgress)
                         Text("\(helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) \(Int(clampedProgress * 100))%\(remainingSuffix)")
-                            .contentTransition(.numericText())
                             .animation(.easeOut(duration: 0.3), value: Int(clampedProgress * 100))
                             .font(.caption)
                             .foregroundStyle(.secondary)
