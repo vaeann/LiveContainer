@@ -821,7 +821,7 @@ class AppInfoProvider {
     /// she asked back the same day, pushed a third
     /// of a stop past the end so they land as their
     /// own signal, not stacked on the step tick.
-    private var quickSwitchSelectionFeedback: UIImpactFeedbackGenerator?
+    private var quickSwitchSelectionFeedback: UISelectionFeedbackGenerator?
 
     /// The side-swipe switch, read live from the same
     /// app-group key the Settings toggle writes. Absent
@@ -1157,7 +1157,11 @@ class AppInfoProvider {
         // step stay where they were when the fade
         // completed; retreating into view resumes from
         // there.
-        if armed {
+        // Freeze from the moment the fade starts, not
+        // only once it completes (Ann 2026-12-09):
+        // heading home, vertical selection locks as
+        // soon as the column begins to hide.
+        if progress >= 1, fade > 0 {
             return
         }
         quickSwitchPosition = clamped
@@ -1188,8 +1192,7 @@ class AppInfoProvider {
         if progress >= 1 {
             let slidingFast = abs(velocity.y) > 250
             if step != quickSwitchLastStep, !slidingFast {
-                quickSwitchSelectionFeedback?.impactOccurred(intensity: 0.35)
-                quickSwitchSelectionFeedback?.prepare()
+                quickSwitchSelectionFeedback?.selectionChanged()
             }
             // The wall tick (Ann 2026-12-07, restored
             // at her word an hour after the strict
@@ -1330,7 +1333,7 @@ class AppInfoProvider {
         // drives the reveal from its own travel, in the
         // same event that created the session.
         strip.setReveal(0)
-        let selection = UIImpactFeedbackGenerator(style: .light)
+        let selection = UISelectionFeedbackGenerator()
         selection.prepare()
         quickSwitchSelectionFeedback = selection
     }
