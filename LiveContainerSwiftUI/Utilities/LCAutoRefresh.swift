@@ -197,7 +197,19 @@ enum LCAutoRefresh
 
     private static var bridgeClass: LCAutoRefreshBridgeProtocol.Type?
     {
-        NSClassFromString("LCAutoRefreshBridge") as? LCAutoRefreshBridgeProtocol.Type
+        if let cls = NSClassFromString("LCAutoRefreshBridge") as? LCAutoRefreshBridgeProtocol.Type
+        {
+            return cls
+        }
+        // SideStoreSupport is not linked into the host; it
+        // is only dlopen'ed when a guest launches. At LC
+        // launch (the main silent-renewal trigger) the
+        // bridge class is therefore absent until the
+        // framework is loaded explicitly (Ann's log
+        // 2026-12-09: 检查失败：静默续签桥不可用).
+        let path = Bundle.main.bundlePath + "/Frameworks/SideStoreSupport.framework/SideStoreSupport"
+        dlopen(path, RTLD_LAZY)
+        return NSClassFromString("LCAutoRefreshBridge") as? LCAutoRefreshBridgeProtocol.Type
     }
 
     private static func bridgeIsWorkflowInProgress() -> Bool

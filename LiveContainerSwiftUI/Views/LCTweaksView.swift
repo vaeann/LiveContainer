@@ -187,33 +187,30 @@ struct LCTweakFolderView : View {
                     HStack {
                         signMark(for: tweakItem)
                             .opacity(tweakItem.isEnabled ? 1 : 0.4)
-                        Group {
+                        // One uniform container for every row
+                        // type (Ann 2026-12-09): the folder row
+                        // used to be a ZStack while plugin rows
+                        // were loose Group children of the outer
+                        // HStack, so spacing differed and the
+                        // folder icon/name sat left of the rest.
+                        HStack {
+                            rowLabel(tweakItem.displayName, systemImage: tweakItem.isFolder && !tweakItem.isFramework ? "folder.fill" : tweakItem.isFramework ? "shippingbox.fill" : tweakItem.isTweak ? "building.columns.fill" : "document.fill")
+                            Spacer()
+                            if tweakItem.isFolder && !tweakItem.isFramework {
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .overlay {
                             if tweakItem.isFolder && !tweakItem.isFramework {
                                 // hidden link so the row navigates without the toggle triggering it
-                                ZStack {
-                                    NavigationLink {
-                                        LCTweakFolderView(baseUrl: tweakItem.fileUrl, isRoot: false)
-                                    } label: {
-                                        EmptyView()
-                                    }
-                                    .opacity(0)
-                                    HStack {
-                                        rowLabel(tweakItem.displayName, systemImage: "folder.fill")
-                                        Spacer()
-                                        Image(systemName: "chevron.forward")
-                                            .font(.footnote.weight(.semibold))
-                                            .foregroundColor(.secondary)
-                                    }
+                                NavigationLink {
+                                    LCTweakFolderView(baseUrl: tweakItem.fileUrl, isRoot: false)
+                                } label: {
+                                    EmptyView()
                                 }
-                            } else if tweakItem.isFramework {
-                                rowLabel(tweakItem.displayName, systemImage: "shippingbox.fill")
-                                Spacer()
-                            } else if tweakItem.isTweak {
-                                rowLabel(tweakItem.displayName, systemImage: "building.columns.fill")
-                                Spacer()
-                            } else {
-                                rowLabel(tweakItem.displayName, systemImage: "document.fill")
-                                Spacer()
+                                .opacity(0)
                             }
                         }
                         .opacity(tweakItem.isEnabled ? 1 : 0.4)
