@@ -32,36 +32,19 @@
 import Foundation
 
 /// 一次转发调用带回来的结果：纸条三字段 + Bool 口（检查/结束）的返回值。
-/// 后五字段是静默续签（LC 自动续签）专用：结局状态、宿主浮动条
-/// 放行位、成功/失败数、最近到期日；手动路恒为缺省值。
 public struct CellularWorkflowForwardResult
 {
     public var continuation: String
     public var cellularEnabled: Bool
     public var finished: Bool
     public var boolValue: Bool
-    public var state: String
-    public var noticeAllowed: Bool
-    public var refreshedCount: Int
-    public var failedCount: Int
-    /// 最近到期日（1970 起秒数，0 = 未知）：宿主据此算下次
-    /// 检查时间，没到窗口不喊客体，省电。
-    public var nearestExpiration: Double
 
-    public init(continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool,
-                state: String = "", noticeAllowed: Bool = false,
-                refreshedCount: Int = 0, failedCount: Int = 0,
-                nearestExpiration: Double = 0)
+    public init(continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool)
     {
         self.continuation = continuation
         self.cellularEnabled = cellularEnabled
         self.finished = finished
         self.boolValue = boolValue
-        self.state = state
-        self.noticeAllowed = noticeAllowed
-        self.refreshedCount = refreshedCount
-        self.failedCount = failedCount
-        self.nearestExpiration = nearestExpiration
     }
 }
 

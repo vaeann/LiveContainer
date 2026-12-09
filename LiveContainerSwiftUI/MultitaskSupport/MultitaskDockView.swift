@@ -821,7 +821,7 @@ class AppInfoProvider {
     /// she asked back the same day, pushed a third
     /// of a stop past the end so they land as their
     /// own signal, not stacked on the step tick.
-    private var quickSwitchSelectionFeedback: UISelectionFeedbackGenerator?
+    private var quickSwitchSelectionFeedback: UIImpactFeedbackGenerator?
 
     /// The side-swipe switch, read live from the same
     /// app-group key the Settings toggle writes. Absent
@@ -1052,7 +1052,7 @@ class AppInfoProvider {
                 // fade completing (a fast slide itself is
                 // silent; see updateQuickSwitch).
                 if target < 0 || target > quickSwitchStops.count - 1 {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.85)
                     dismissQuickSwitch()
                     if frontAppUUID != nil {
                         minimizeAllWindows()
@@ -1140,7 +1140,7 @@ class AppInfoProvider {
         let fade = max(endFade, inFade)
         let armed = progress >= 1 && fade >= 1
         if armed, !quickSwitchHomeArmed {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.85)
         }
         quickSwitchHomeArmed = armed
         strip.setHomeFade(progress >= 1 ? CGFloat(fade) : 0)
@@ -1188,7 +1188,8 @@ class AppInfoProvider {
         if progress >= 1 {
             let slidingFast = abs(velocity.y) > 250
             if step != quickSwitchLastStep, !slidingFast {
-                quickSwitchSelectionFeedback?.selectionChanged()
+                quickSwitchSelectionFeedback?.impactOccurred(intensity: 0.35)
+                quickSwitchSelectionFeedback?.prepare()
             }
             // The wall tick (Ann 2026-12-07, restored
             // at her word an hour after the strict
@@ -1209,7 +1210,7 @@ class AppInfoProvider {
                 if !quickSwitchPastStart {
                     quickSwitchPastStart = true
                     if !slidingFast {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.6)
                     }
                 }
             } else if raw >= 0 { quickSwitchPastStart = false }
@@ -1217,7 +1218,7 @@ class AppInfoProvider {
                 if !quickSwitchPastEnd {
                     quickSwitchPastEnd = true
                     if !slidingFast {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.55)
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.6)
                     }
                 }
             } else if raw <= Double(quickSwitchStops.count - 1) { quickSwitchPastEnd = false }
@@ -1329,7 +1330,7 @@ class AppInfoProvider {
         // drives the reveal from its own travel, in the
         // same event that created the session.
         strip.setReveal(0)
-        let selection = UISelectionFeedbackGenerator()
+        let selection = UIImpactFeedbackGenerator(style: .light)
         selection.prepare()
         quickSwitchSelectionFeedback = selection
     }

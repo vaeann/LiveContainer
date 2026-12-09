@@ -19,9 +19,7 @@ __attribute__((swift_attr("@Sendable")))
 // Cellular renewal workflow forwarding: the guest reports the Step fields
 // (or the Bool result) of one workflow intent call back to the host.
 // error is nil on success; on failure the scalar fields are meaningless.
-// state/noticeAllowed/refreshedCount/failedCount/nearestExpiration
-// carry the silent auto-renew outcome (defaults on the manual path).
-- (void)finishCellularWorkflowWithContinuation:(NSString*)continuation cellularEnabled:(BOOL)cellularEnabled finished:(BOOL)finished boolValue:(BOOL)boolValue state:(NSString*)state noticeAllowed:(BOOL)noticeAllowed refreshedCount:(NSInteger)refreshedCount failedCount:(NSInteger)failedCount nearestExpiration:(double)nearestExpiration error:(NSString*)error;
+- (void)finishCellularWorkflowWithContinuation:(NSString*)continuation cellularEnabled:(BOOL)cellularEnabled finished:(BOOL)finished boolValue:(BOOL)boolValue error:(NSString*)error;
 // Refresh All Apps forwarding (甲-2 guard follow-up): the guest reports
 // the true intent's return value — the number of apps it refreshed —
 // back to the host, alongside the error channel finish: provides.

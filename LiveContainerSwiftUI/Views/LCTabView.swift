@@ -197,8 +197,10 @@ struct LCTabView: View {
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             let ids = requests.filter { request in
-                request.identifier == "sidestore-expiration-warning"
+                request.identifier.hasPrefix("sidestore-expiration-warning")
                     || request.content.title.hasPrefix("SideStore Expiring")
+                    || request.content.title.hasPrefix("SideStore 即将")
+                    || request.content.title.hasPrefix("SideStore 将在")
             }.map(\.identifier)
             if !ids.isEmpty {
                 center.removePendingNotificationRequests(withIdentifiers: ids)

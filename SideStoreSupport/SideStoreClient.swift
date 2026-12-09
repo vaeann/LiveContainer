@@ -79,12 +79,7 @@ enum CellularWorkflowSharedFiles
         var cellularEnabled: Bool
         var finished: Bool
         var boolValue: Bool
-        // 静默续签专用（旧纸条没有也能解）。
         var refreshedCount: Int?
-        var state: String?
-        var failedCount: Int?
-        var noticeAllowed: Bool?
-        var nearestExpiration: Double?
     }
 
     /// SS 共享目录的候选位置：LC 探测到的商店 App Group 优先，
@@ -150,12 +145,7 @@ enum CellularWorkflowSharedFiles
             return CellularWorkflowForwardResult(continuation: note.continuation,
                                                  cellularEnabled: note.cellularEnabled,
                                                  finished: note.finished,
-                                                 boolValue: note.boolValue,
-                                                 state: note.state ?? "",
-                                                 noticeAllowed: note.noticeAllowed ?? false,
-                                                 refreshedCount: note.refreshedCount ?? 0,
-                                                 failedCount: note.failedCount ?? 0,
-                                                 nearestExpiration: note.nearestExpiration ?? 0)
+                                                 boolValue: note.boolValue)
         }
         return nil
     }
@@ -256,15 +246,15 @@ struct SideStoreIntentCaller {
             do {
                 try await SideStoreIntentCaller.shared.performCellularWorkflowIntentDirect(mangledTypeName: mangledTypeName)
             } catch {
-                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, state: "", noticeAllowed: false, refreshedCount: 0, failedCount: 0, nearestExpiration: 0, error: error.localizedDescription)
+                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: error.localizedDescription)
                 return
             }
 
             guard let result = CellularWorkflowSharedFiles.readResultNote(nonce: nonce) else {
-                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, state: "", noticeAllowed: false, refreshedCount: 0, failedCount: 0, nearestExpiration: 0, error: "SideStore 的工作流动作没有返回结果。")
+                server.finishCellularWorkflow(withContinuation: continuation, cellularEnabled: true, finished: false, boolValue: false, error: "SideStore 的工作流动作没有返回结果。")
                 return
             }
-            server.finishCellularWorkflow(withContinuation: result.continuation, cellularEnabled: result.cellularEnabled, finished: result.finished, boolValue: result.boolValue, state: result.state, noticeAllowed: result.noticeAllowed, refreshedCount: result.refreshedCount, failedCount: result.failedCount, nearestExpiration: result.nearestExpiration, error: nil)
+            server.finishCellularWorkflow(withContinuation: result.continuation, cellularEnabled: result.cellularEnabled, finished: result.finished, boolValue: result.boolValue, error: nil)
         }
     }
 

@@ -88,62 +88,6 @@ public func performCellularWorkflowIntent(identifier: String, mangledTypeName: S
     }
 }
 
-/// 静默续签（LC 自动续签）的让路信号：手动工作流正占着单等待槽
-/// 时为真，自动续签本轮直接让路、下次再试。只看得见宿主侧等待
-/// 槽——客体内手动刷新、老口刷新不在此列，靠客体侧开关数据判断
-/// 与单槽报错兜底（简化版取舍，Ann 2026-12-08）。
-@available(iOS 17.0, *)
-public func isCellularWorkflowInProgress() -> Bool {
-    return RefreshHandler.shared.workflowContinuation != nil
-}
-
-
-/// 静默续签引擎（LiveContainerSwiftUI）到转发入口的桥。
-/// SwiftUI 框架不能直接 import SideStoreSupport：会把本框架
-/// 的桥接头文件拖进来，与 LiveContainerShared 的 LCSharedUtils
-/// 声明重复、编译失败（365/366 实测）。引擎改用类名动态查找
-/// 本桥，运行时同进程直达，不需要链接依赖。
-@objc(LCAutoRefreshBridge)
-public final class LCAutoRefreshBridge: NSObject
-{
-    @objc public static func isWorkflowInProgress() -> Bool
-    {
-        if #available(iOS 17.0, *)
-        {
-            return isCellularWorkflowInProgress()
-        }
-        return false
-    }
-
-    @objc public static func performAutoRefresh(leadDays: Int, completion: @escaping ([String: Any]) -> Void)
-    {
-        guard #available(iOS 17.0, *) else
-        {
-            completion(["error": "iOS 17 required"])
-            return
-        }
-        Task
-        {
-            do
-            {
-                let result = try await performCellularWorkflowIntent(
-                    identifier: "RefreshAllAppsWorkflowIntent",
-                    mangledTypeName: "9SideStore28RefreshAllAppsWorkflowIntentV",
-                    continuation: "autoRefresh:\(leadDays)")
-                completion(["state": result.state,
-                            "noticeAllowed": result.noticeAllowed,
-                            "refreshedCount": result.refreshedCount,
-                            "failedCount": result.failedCount,
-                            "nearestExpiration": result.nearestExpiration])
-            }
-            catch
-            {
-                completion(["error": error.localizedDescription])
-            }
-        }
-    }
-}
-
 class RefreshHandler: NSObject, RefreshServer {
     var c: UnsafeContinuation<(), any Error>? = nil
     var workflowContinuation: UnsafeContinuation<CellularWorkflowForwardResult, any Error>? = nil
@@ -368,7 +312,7 @@ class RefreshHandler: NSObject, RefreshServer {
         }
     }
 
-    func finishCellularWorkflow(withContinuation continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool, state: String, noticeAllowed: Bool, refreshedCount: Int, failedCount: Int, nearestExpiration: Double, error: String?) {
+    func finishCellularWorkflow(withContinuation continuation: String, cellularEnabled: Bool, finished: Bool, boolValue: Bool, error: String?) {
         // 先更新纸条缓存：就算等待方已经超时离场，迟到的结果也能让
         // 后续的 EntityQuery 与「下一步」超时兜底用上最新状态。
         if #available(iOS 17.0, *), error == nil, !continuation.isEmpty {
@@ -384,7 +328,7 @@ class RefreshHandler: NSObject, RefreshServer {
         if let error {
             c.resume(throwing: NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: error]))
         } else {
-            c.resume(returning: CellularWorkflowForwardResult(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished, boolValue: boolValue, state: state, noticeAllowed: noticeAllowed, refreshedCount: refreshedCount, failedCount: failedCount, nearestExpiration: nearestExpiration))
+            c.resume(returning: CellularWorkflowForwardResult(continuation: continuation, cellularEnabled: cellularEnabled, finished: finished, boolValue: boolValue))
         }
     }
 
