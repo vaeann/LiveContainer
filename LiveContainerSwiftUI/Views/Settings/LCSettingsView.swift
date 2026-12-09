@@ -152,7 +152,7 @@ struct LCSettingsView: View {
                             LCAutoRefreshLog.log("设置页：静默续签开关\(enabled ? "打开" : "关闭")")
                             if enabled {
                                 Task { @MainActor in
-                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
+                                    await LCAutoRefresh.check(source: "打开开关")
                                 }
                             }
                         }
@@ -168,7 +168,7 @@ struct LCSettingsView: View {
                             .onChange(of: autoRefreshLeadDays) { days in
                                 LCAutoRefreshLog.log("设置页：提前天数改为 \(days) 天")
                                 Task { @MainActor in
-                                    await LCAutoRefresh.checkAndRefreshIfNeeded(isBackground: false, force: true)
+                                    await LCAutoRefresh.check(source: "改提前天数")
                                 }
                             }
                             // 续签日志 (Ann 2026-12-09): debug

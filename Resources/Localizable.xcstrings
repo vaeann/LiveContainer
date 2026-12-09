@@ -22407,13 +22407,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Silent renewal skipped: enable Silent on cellular"
+            "value" : "Silent renewal skipped: join Wi-Fi or renew manually"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "静默续签已跳过：蜂窝下需开启静默"
+            "value" : "静默续签已跳过：请连 Wi-Fi 或手动续签"
           }
         },
         "zh-Hant" : {

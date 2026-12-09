@@ -198,7 +198,7 @@ struct LCTweakFolderView : View {
                                     }
                                     .opacity(0)
                                     HStack {
-                                        Label(tweakItem.displayName, systemImage: "folder.fill")
+                                        rowLabel(tweakItem.displayName, systemImage: "folder.fill")
                                         Spacer()
                                         Image(systemName: "chevron.forward")
                                             .font(.footnote.weight(.semibold))
@@ -206,22 +206,16 @@ struct LCTweakFolderView : View {
                                     }
                                 }
                             } else if tweakItem.isFramework {
-                                Label(tweakItem.displayName, systemImage: "shippingbox.fill")
+                                rowLabel(tweakItem.displayName, systemImage: "shippingbox.fill")
                                 Spacer()
                             } else if tweakItem.isTweak {
-                                Label(tweakItem.displayName, systemImage: "building.columns.fill")
+                                rowLabel(tweakItem.displayName, systemImage: "building.columns.fill")
                                 Spacer()
                             } else {
-                                Label(tweakItem.displayName, systemImage: "document.fill")
+                                rowLabel(tweakItem.displayName, systemImage: "document.fill")
                                 Spacer()
                             }
                         }
-                        // Ann (2026-12-09): fixed-width icon
-                        // column so the wide folder glyph
-                        // lines up with the narrower dylib
-                        // glyphs instead of crowding the
-                        // signed mark.
-                        .labelStyle(LCTweakRowLabelStyle())
                         .opacity(tweakItem.isEnabled ? 1 : 0.4)
                         if tweakItem.displayName != "TweakLoader.dylib" {
                             Toggle("", isOn: Binding(
@@ -349,6 +343,22 @@ struct LCTweakFolderView : View {
     /// aggregate of the plugins inside; anything else shows
     /// nothing. Compact (caption2) so it never stretches the
     /// row.
+    /// Row icon + name with a fixed-width icon column
+    /// (Ann 2026-12-09): SF Symbols have different
+    /// intrinsic widths, so plain Labels start names at
+    /// different x positions — the wide folder glyph
+    /// crowded the signed mark and its name sat left of
+    /// the dylib names. Explicit HStack, same column
+    /// for every row type.
+    private func rowLabel(_ name: String, systemImage: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.blue)
+                .frame(width: 28, alignment: .center)
+            Text(name)
+        }
+    }
+
     @ViewBuilder
     private func signMark(for tweakItem: LCTweakItem) -> some View {
         if tweakItem.isTweak || tweakItem.isFramework {
@@ -576,16 +586,3 @@ struct LCTweaksView: View {
     }
 }
 
-/// Row label with a fixed-width icon column: SF Symbols
-/// have different intrinsic widths (folder.fill is much
-/// wider than building.columns.fill), so plain Labels
-/// start at different x positions row to row.
-private struct LCTweakRowLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-                .frame(width: 28, alignment: .center)
-            configuration.title
-        }
-    }
-}
