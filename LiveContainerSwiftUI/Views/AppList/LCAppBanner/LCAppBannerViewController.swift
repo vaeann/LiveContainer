@@ -281,6 +281,38 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         }
     }
 
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        // Opaque snapshot preview (Ann 2026-12-10, synced
+        // from SideStore): the translucent card lets the
+        // system dimming show through.
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .systemBackground
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
+        let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
+        let snapshot = renderer.image { _ in
+            UIColor.systemBackground.setFill()
+            UIRectFill(bannerView.bounds)
+            bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
+        }
+        let snapshotView = UIImageView(image: snapshot)
+        snapshotView.frame = bannerView.bounds
+        let target = UIPreviewTarget(container: view, center: bannerView.center)
+        return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
+        return UITargetedPreview(view: bannerView, parameters: parameters)
+    }
+
     private func openSettings() {
         delegate.openNavigationView(view: AnyView(LCAppSettingsView(model: configuration.model)))
     }
