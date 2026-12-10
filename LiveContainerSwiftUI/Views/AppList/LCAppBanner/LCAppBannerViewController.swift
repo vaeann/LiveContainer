@@ -290,7 +290,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         // system dimming show through.
         let parameters = UIPreviewParameters()
         parameters.backgroundColor = .systemBackground
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -2, dy: -2), cornerRadius: 24)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
             UIColor.systemBackground.setFill()
@@ -298,7 +298,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
         let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = bannerView.bounds
+        snapshotView.frame = bannerView.bounds.insetBy(dx: -2, dy: -2)
         let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
