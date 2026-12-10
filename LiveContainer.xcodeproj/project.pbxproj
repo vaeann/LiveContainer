@@ -1441,7 +1441,7 @@
 			baseConfigurationReferenceAnchor = 17B0F8452DE16FE4008110EA /* xcconfigs */;
 			baseConfigurationReferenceRelativePath = LiveContainer.xcconfig;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconPurple AppIconMint AppIconOrange AppIconBlue AppIconGrey";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconOriginal AppIconPink AppIconPurple AppIconMint AppIconBlue AppIconRose AppIconGold AppIconLake AppIconGrey";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
@@ -1489,7 +1489,7 @@
 			baseConfigurationReferenceAnchor = 17B0F8452DE16FE4008110EA /* xcconfigs */;
 			baseConfigurationReferenceRelativePath = LiveContainer.xcconfig;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconPurple AppIconMint AppIconOrange AppIconBlue AppIconGrey";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconOriginal AppIconPink AppIconPurple AppIconMint AppIconBlue AppIconRose AppIconGold AppIconLake AppIconGrey";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;

@@ -11112,7 +11112,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默认"
+            "value" : "原版蓝"
           }
         },
         "zh-Hant" : {
@@ -22257,42 +22257,42 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Default" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "默认" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "原版蓝" } }
       }
     },
     "lc.settings.appIcon.pink" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Pink" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "粉色" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "豆沙" } }
       }
     },
     "lc.settings.appIcon.purple" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Purple" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "雾紫" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "薰衣草" } }
       }
     },
     "lc.settings.appIcon.mint" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Mint" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "薄荷" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "鼠尾草" } }
       }
     },
     "lc.settings.appIcon.orange" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Orange" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "奶橙" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土" } }
       }
     },
     "lc.settings.appIcon.blue" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Blue" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "雾蓝" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "雾霾蓝" } }
       }
     },
     "lc.settings.appIcon.grey" : {
@@ -22300,6 +22300,34 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Grey" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "灰色" } }
+      }
+    },
+    "lc.settings.appIcon.rose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Rose" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "玫红" } }
+      }
+    },
+    "lc.settings.appIcon.gold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Gold" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "金色" } }
+      }
+    },
+    "lc.settings.appIcon.lake" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lake" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "湖水" } }
+      }
+    },
+    "lc.settings.appIcon.terracotta" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Terracotta" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土" } }
       }
     },
     "lc.settings.behavior" : {
@@ -24801,7 +24829,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "蓝色"
+            "value" : "雾霾蓝"
           }
         },
         "zh-Hant" : {
@@ -24893,7 +24921,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "绿色"
+            "value" : "鼠尾草"
           }
         },
         "zh-Hant" : {
@@ -25031,13 +25059,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "橙色"
+            "value" : "陶土"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "橙色"
+            "value" : "陶土"
           }
         }
       }
@@ -25054,13 +25082,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "粉色"
+            "value" : "豆沙"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "粉色"
+            "value" : "豆沙"
           }
         }
       }
@@ -25077,13 +25105,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "紫色"
+            "value" : "薰衣草"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "紫色"
+            "value" : "薰衣草"
           }
         }
       }
@@ -25123,7 +25151,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默认"
+            "value" : "原版蓝"
           }
         },
         "zh-Hant" : {

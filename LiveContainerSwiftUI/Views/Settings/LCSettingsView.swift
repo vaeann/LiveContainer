@@ -252,7 +252,16 @@ struct LCSettingsView: View {
                     NavigationLink {
                         LCAppIconPickerView()
                     } label: {
-                        Text("lc.settings.appIcon".loc)
+                        HStack {
+                            Text("lc.settings.appIcon".loc)
+                            Spacer()
+                            Text(LCAppIconPickerView.currentTitle)
+                                .foregroundStyle(.secondary)
+                            Image(LCAppIconPickerView.currentImage + "Preview")
+                                .resizable()
+                                .frame(width: 28, height: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                        }
                     }
                 } header: {
                     Text("lc.settings.interface".loc)
@@ -754,15 +763,38 @@ struct LCSettingsView: View {
 /// 橙/蓝/灰，选了立刻换桌面图标。
 struct LCAppIconPickerView: View {
     private let icons: [(name: String?, title: String, image: String)] = [
-        (nil, "lc.settings.appIcon.default".loc, "AppIcon"),
+        (nil, "lc.settings.appIcon.terracotta".loc, "AppIcon"),
+        ("AppIconOriginal", "lc.settings.appIcon.default".loc, "AppIconOriginal"),
         ("AppIconPink", "lc.settings.appIcon.pink".loc, "AppIconPink"),
         ("AppIconPurple", "lc.settings.appIcon.purple".loc, "AppIconPurple"),
         ("AppIconMint", "lc.settings.appIcon.mint".loc, "AppIconMint"),
-        ("AppIconOrange", "lc.settings.appIcon.orange".loc, "AppIconOrange"),
         ("AppIconBlue", "lc.settings.appIcon.blue".loc, "AppIconBlue"),
+        ("AppIconRose", "lc.settings.appIcon.rose".loc, "AppIconRose"),
+        ("AppIconGold", "lc.settings.appIcon.gold".loc, "AppIconGold"),
+        ("AppIconLake", "lc.settings.appIcon.lake".loc, "AppIconLake"),
         ("AppIconGrey", "lc.settings.appIcon.grey".loc, "AppIconGrey"),
     ]
     @State private var current = UIApplication.shared.alternateIconName
+
+    static var currentImage: String {
+        UIApplication.shared.alternateIconName ?? "AppIcon"
+    }
+
+    static var currentTitle: String {
+        switch UIApplication.shared.alternateIconName {
+        case nil: return "lc.settings.appIcon.terracotta".loc
+        case "AppIconOriginal": return "lc.settings.appIcon.default".loc
+        case "AppIconPink": return "lc.settings.appIcon.pink".loc
+        case "AppIconPurple": return "lc.settings.appIcon.purple".loc
+        case "AppIconMint": return "lc.settings.appIcon.mint".loc
+        case "AppIconBlue": return "lc.settings.appIcon.blue".loc
+        case "AppIconRose": return "lc.settings.appIcon.rose".loc
+        case "AppIconGold": return "lc.settings.appIcon.gold".loc
+        case "AppIconLake": return "lc.settings.appIcon.lake".loc
+        case "AppIconGrey": return "lc.settings.appIcon.grey".loc
+        default: return ""
+        }
+    }
 
     var body: some View {
         List(icons, id: \.image) { icon in
