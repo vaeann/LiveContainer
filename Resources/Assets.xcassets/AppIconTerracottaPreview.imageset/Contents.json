@@ -1,10 +1,9 @@
 {
   "images": [
     {
-      "filename": "AppIconOriginal1024.png",
+      "filename": "AppIconTerracotta.png",
       "idiom": "universal",
-      "platform": "ios",
-      "size": "1024x1024"
+      "scale": "1x"
     }
   ],
   "info": {

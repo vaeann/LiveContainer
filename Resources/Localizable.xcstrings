@@ -22264,7 +22264,7 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Pink" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "豆沙" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "豆沙粉" } }
       }
     },
     "lc.settings.appIcon.purple" : {
@@ -22285,7 +22285,7 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Orange" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土色" } }
       }
     },
     "lc.settings.appIcon.blue" : {
@@ -22299,35 +22299,35 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Grey" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "灰色" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "灰黑色" } }
       }
     },
     "lc.settings.appIcon.rose" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Rose" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "玫红" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "玫红色" } }
       }
     },
     "lc.settings.appIcon.gold" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Gold" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "金色" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "金黄色" } }
       }
     },
     "lc.settings.appIcon.lake" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Lake" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "湖水" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "湖水蓝" } }
       }
     },
     "lc.settings.appIcon.terracotta" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Terracotta" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "陶土色" } }
       }
     },
     "lc.settings.behavior" : {
@@ -24875,13 +24875,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "青色"
+            "value" : "雾霾蓝"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "青色"
+            "value" : "雾霾蓝"
           }
         }
       }
@@ -24898,13 +24898,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "金色"
+            "value" : "金黄色"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "金色"
+            "value" : "金黄色"
           }
         }
       }
@@ -25059,13 +25059,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "陶土"
+            "value" : "陶土色"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "陶土"
+            "value" : "陶土色"
           }
         }
       }
@@ -25082,13 +25082,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "豆沙"
+            "value" : "豆沙粉"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "豆沙"
+            "value" : "豆沙粉"
           }
         }
       }
