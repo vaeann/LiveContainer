@@ -22246,6 +22246,62 @@
         }
       }
     },
+    "lc.settings.appIcon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change Home Screen Icon" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "桌面应用图标更换" } }
+      }
+    },
+    "lc.settings.appIcon.default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Default" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "默认" } }
+      }
+    },
+    "lc.settings.appIcon.pink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pink" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "粉色" } }
+      }
+    },
+    "lc.settings.appIcon.purple" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Purple" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "雾紫" } }
+      }
+    },
+    "lc.settings.appIcon.mint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mint" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "薄荷" } }
+      }
+    },
+    "lc.settings.appIcon.orange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Orange" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "奶橙" } }
+      }
+    },
+    "lc.settings.appIcon.blue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blue" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "雾蓝" } }
+      }
+    },
+    "lc.settings.appIcon.grey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Grey" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "灰色" } }
+      }
+    },
     "lc.settings.behavior" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32972,6 +33028,13 @@
             "value" : "發佈日期"
           }
         }
+      }
+    },
+    "lc.sources.detail.collapse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Collapse" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "收起" } }
       }
     },
     "lc.sources.detail.more" : {

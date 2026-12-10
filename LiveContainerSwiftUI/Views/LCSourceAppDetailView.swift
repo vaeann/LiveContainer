@@ -25,6 +25,7 @@ struct LCSourceAppDetailView: View {
     let installVersionAction: (AltStoreSourceAppVersion) -> Void
 
     @State private var copied = false
+    @State private var notesExpanded = false
     @State private var headerTextHeight: CGFloat = 0
     @EnvironmentObject private var downloadHelper: DownloadHelper
     @EnvironmentObject private var sharedModel: SharedModel
@@ -155,13 +156,14 @@ struct LCSourceAppDetailView: View {
                         }
                         Text(notes)
                             .font(.body)
-                            .lineLimit(4)
-                    }
-                    NavigationLink {
-                        LCSourceUpdateHistoryView(app: app)
-                    } label: {
-                        Text("lc.sources.detail.more".loc)
-                            .foregroundStyle(.blue)
+                            .lineLimit(notesExpanded ? nil : 3)
+                        HStack {
+                            Spacer()
+                            Button(notesExpanded ? "lc.sources.detail.collapse".loc : "lc.sources.detail.more".loc) {
+                                withAnimation { notesExpanded.toggle() }
+                            }
+                            .font(.subheadline)
+                        }
                     }
                 } header: {
                     Text("lc.sources.detail.releaseNotes".loc)
@@ -220,6 +222,10 @@ struct LCSourceAppDetailView: View {
                                 } label: {
                                     Text("lc.common.install".loc)
                                         .font(.subheadline).bold()
+                                        .foregroundStyle(primaryColor)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 6)
+                                        .background(Capsule().fill(Color(UIColor.tertiarySystemFill)))
                                 }
                                 .buttonStyle(.borderless)
                             }
@@ -366,57 +372,3 @@ private struct ListRowSeparatorLeadingFix: ViewModifier {
 }
 
 
-/// 全部版本的更新说明（Ann 2026-12-10）：每版一块，
-/// 版本号 + 更新时间 + 说明全文，最新版带标记。
-struct LCSourceUpdateHistoryView: View {
-    let app: AltStoreSourceApp
-
-    var body: some View {
-        List {
-            ForEach(Array(app.versions.enumerated()), id: \.element.id) { index, version in
-                Section {
-                    if let notes = version.localizedDescription, !notes.isEmpty {
-                        Text(notes)
-                            .font(.body)
-                    } else {
-                        Text("lc.sources.detail.noNotes".loc)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    HStack(spacing: 8) {
-                        Text(versionTitle(version))
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .textCase(nil)
-                        if index == 0 {
-                            Text("lc.sources.detail.latest".loc)
-                                .font(.caption2).bold()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.green))
-                                .textCase(nil)
-                        }
-                        Spacer()
-                        if let date = version.releaseDate {
-                            Text(date.formatted(date: .abbreviated, time: .omitted))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .textCase(nil)
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle("lc.sources.detail.releaseNotes".loc)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func versionTitle(_ version: AltStoreSourceAppVersion) -> String {
-        if let build = version.buildVersion, !build.isEmpty {
-            return "\(version.version) (\(build))"
-        }
-        return version.version
-    }
-}

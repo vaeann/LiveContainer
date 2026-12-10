@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftUI
+import UIKit
 import UserNotifications
 
 enum JITEnablerType : Int, CaseIterable, Identifiable {
@@ -247,6 +248,11 @@ struct LCSettingsView: View {
                     }
                     Toggle(isOn: $frameShortIcon) {
                         Text("lc.settings.FrameIcon".loc)
+                    }
+                    NavigationLink {
+                        LCAppIconPickerView()
+                    } label: {
+                        Text("lc.settings.appIcon".loc)
                     }
                 } header: {
                     Text("lc.settings.interface".loc)
@@ -740,5 +746,49 @@ struct LCSettingsView: View {
                 
             }
         }
+    }
+}
+
+
+/// 换图标（Ann 2026-12-10）：同款图标换色，粉/紫/薄荷/
+/// 橙/蓝/灰，选了立刻换桌面图标。
+struct LCAppIconPickerView: View {
+    private let icons: [(name: String?, title: String, image: String)] = [
+        (nil, "lc.settings.appIcon.default".loc, "AppIcon"),
+        ("AppIconPink", "lc.settings.appIcon.pink".loc, "AppIconPink"),
+        ("AppIconPurple", "lc.settings.appIcon.purple".loc, "AppIconPurple"),
+        ("AppIconMint", "lc.settings.appIcon.mint".loc, "AppIconMint"),
+        ("AppIconOrange", "lc.settings.appIcon.orange".loc, "AppIconOrange"),
+        ("AppIconBlue", "lc.settings.appIcon.blue".loc, "AppIconBlue"),
+        ("AppIconGrey", "lc.settings.appIcon.grey".loc, "AppIconGrey"),
+    ]
+    @State private var current = UIApplication.shared.alternateIconName
+
+    var body: some View {
+        List(icons, id: \.image) { icon in
+            Button {
+                UIApplication.shared.setAlternateIconName(icon.name) { error in
+                    if error == nil {
+                        current = icon.name
+                    }
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(icon.image + "Preview")
+                        .resizable()
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                    Text(icon.title)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    if current == icon.name {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
+        }
+        .navigationTitle("lc.settings.appIcon".loc)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
