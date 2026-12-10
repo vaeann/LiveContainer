@@ -32974,6 +32974,27 @@
         }
       }
     },
+    "lc.sources.detail.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更多" } }
+      }
+    },
+    "lc.sources.detail.latest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Latest" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最新" } }
+      }
+    },
+    "lc.sources.detail.noNotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No release notes" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无更新说明" } }
+      }
+    },
     "lc.sources.detail.releaseNotes" : {
       "extractionState" : "manual",
       "localizations" : {

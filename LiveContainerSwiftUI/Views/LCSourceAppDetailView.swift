@@ -136,6 +136,38 @@ struct LCSourceAppDetailView: View {
                 }
             }
 
+            // 更新说明（Ann 2026-12-10）：最新版说明
+            // 直接显示，「更多」进全部版本的历史记录。
+            if let latest = app.latestVersion,
+               let notes = latest.localizedDescription, !notes.isEmpty
+            {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(versionOnlyText(latest))
+                                .font(.subheadline).bold()
+                            Spacer()
+                            if let date = latest.releaseDate {
+                                Text(date.formatted(date: .abbreviated, time: .omitted))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(notes)
+                            .font(.body)
+                            .lineLimit(4)
+                    }
+                    NavigationLink {
+                        LCSourceUpdateHistoryView(app: app)
+                    } label: {
+                        Text("lc.sources.detail.more".loc)
+                            .foregroundStyle(.blue)
+                    }
+                } header: {
+                    Text("lc.sources.detail.releaseNotes".loc)
+                }
+            }
+
             // 包名单独一段放在介绍下面（Ann 2026-11-26 定版）：段标题
             // 就是 Bundle ID，里面只写包名本身。在头部试过几版都
             // 格格不入，这里最顺眼。
@@ -330,5 +362,61 @@ private struct ListRowSeparatorLeadingFix: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+/// 全部版本的更新说明（Ann 2026-12-10）：每版一块，
+/// 版本号 + 更新时间 + 说明全文，最新版带标记。
+struct LCSourceUpdateHistoryView: View {
+    let app: AltStoreSourceApp
+
+    var body: some View {
+        List {
+            ForEach(Array(app.versions.enumerated()), id: \.element.id) { index, version in
+                Section {
+                    if let notes = version.localizedDescription, !notes.isEmpty {
+                        Text(notes)
+                            .font(.body)
+                    } else {
+                        Text("lc.sources.detail.noNotes".loc)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    HStack(spacing: 8) {
+                        Text(versionTitle(version))
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .textCase(nil)
+                        if index == 0 {
+                            Text("lc.sources.detail.latest".loc)
+                                .font(.caption2).bold()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.green))
+                                .textCase(nil)
+                        }
+                        Spacer()
+                        if let date = version.releaseDate {
+                            Text(date.formatted(date: .abbreviated, time: .omitted))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .textCase(nil)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("lc.sources.detail.releaseNotes".loc)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func versionTitle(_ version: AltStoreSourceAppVersion) -> String {
+        if let build = version.buildVersion, !build.isEmpty {
+            return "\(version.version) (\(build))"
+        }
+        return version.version
     }
 }
