@@ -299,7 +299,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         }
         let snapshotView = UIImageView(image: snapshot)
         snapshotView.frame = bannerView.bounds
-        let target = UIPreviewTarget(container: view, center: bannerView.center)
+        let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
 
