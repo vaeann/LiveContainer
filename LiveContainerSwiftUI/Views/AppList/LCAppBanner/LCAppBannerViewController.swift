@@ -285,23 +285,24 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         _ interaction: UIContextMenuInteraction,
         previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
     ) -> UITargetedPreview? {
-        // Opaque snapshot preview (Ann 2026-12-11, back to
-        // snapshot): the translucent card lets the system
+        // Opaque snapshot preview (Ann 2026-12-10, synced
+        // from SideStore; b5d5856 writing with 5pt added
+        // on each side, Ann 2026-12-11): the translucent
+        // card lets the system
         // dimming show through.
         let parameters = UIPreviewParameters()
         let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
         parameters.backgroundColor = cardColor
-        let snapshotBounds = bannerView.bounds.insetBy(dx: -5, dy: 0)
-        parameters.visiblePath = UIBezierPath(roundedRect: snapshotBounds, cornerRadius: 22)
-        let renderer = UIGraphicsImageRenderer(bounds: snapshotBounds)
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -5, dy: 0), cornerRadius: 22)
+        let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
             cardColor.setFill()
-            UIRectFill(snapshotBounds)
-            bannerView.drawHierarchy(in: bannerView.bounds.offsetBy(dx: 5, dy: 0), afterScreenUpdates: false)
+            UIRectFill(bannerView.bounds)
+            bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
         let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = snapshotBounds
-        let target = UIPreviewTarget(container: view, center: bannerView.center)
+        snapshotView.frame = bannerView.bounds.insetBy(dx: -5, dy: 0)
+        let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
 

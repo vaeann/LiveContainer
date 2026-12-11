@@ -41,6 +41,7 @@ struct LCSourceAppBanner: View {
 
     @AppStorage("dynamicColors") private var dynamicColors = true
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var downloadHelper: DownloadHelper
     @State private var showDetail = false
     @State private var copied = false
@@ -99,12 +100,114 @@ struct LCSourceAppBanner: View {
         return ""
     }
 
+    @State private var cardSize: CGSize = .zero
+
     var body: some View {
+        Group {
+            if #available(iOS 16.0, *) {
+                card(opaque: false)
+                    .contextMenu {
+                        menuItems
+                    } preview: {
+                        previewCard
+                    }
+            } else {
+                card(opaque: false)
+                    .contextMenu {
+                        menuItems
+                    }
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .preference(key: LCSourceCardSizeKey.self, value: geo.size)
+            }
+        }
+        .onPreferenceChange(LCSourceCardSizeKey.self) { cardSize = $0 }
+        .onTapGesture {
+            showDetail = true
+        }
+        .background {
+            NavigationLink(isActive: $showDetail) {
+                LCSourceAppDetailView(
+                    app: app,
+                    source: source,
+                    stateProvider: liveState,
+                    action: action,
+                    copyAction: copyAction,
+                    installVersionAction: installVersionAction
+                )
+            } label: {
+                EmptyView()
+            }
+            .hidden()
+        }
+    }
+
+    /// Long-press preview (Ann 2026-12-11, same fix as
+    /// the app-list card): a true snapshot of the card —
+    /// rendered to an image with ImageRenderer on an
+    /// opaque background, then stretched 5pt wider on
+    /// each side, exactly like the app card's snapshot
+    /// frame — instead of the system snapshot of the
+    /// translucent card, which let the dimming show
+    /// through and changed the card color.
+    @available(iOS 16.0, *)
+    @ViewBuilder
+    private var previewCard: some View {
+        if cardSize.width > 0, let snapshot = snapshotImage {
+            Image(uiImage: snapshot)
+                .resizable()
+                .frame(width: cardSize.width + 10, height: cardSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+        } else {
+            card(opaque: true, width: cardSize.width > 0 ? cardSize.width + 10 : nil)
+        }
+    }
+
+    /// The card rendered off-screen at its laid-out size.
+    /// The icon is taken synchronously from the cache
+    /// (see card(snapshot:)): ImageRenderer never runs
+    /// the icon view's load task, so the live icon view
+    /// would render as its placeholder.
+    @available(iOS 16.0, *)
+    private var snapshotImage: UIImage? {
+        let renderer = ImageRenderer(content:
+            card(opaque: true, width: cardSize.width, snapshot: true)
+                .environmentObject(downloadHelper)
+                .environment(\.colorScheme, colorScheme)
+        )
+        renderer.scale = displayScale
+        return renderer.uiImage
+    }
+
+    private func card(opaque: Bool, width: CGFloat? = nil, snapshot: Bool = false) -> some View {
         HStack {
             HStack(alignment: .center, spacing: 12) {
-                SourceIconView(url: app.iconURL)
-                    .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 56 * 0.2))
+                Group {
+                    if snapshot {
+                        // Synchronous cache hit only — the
+                        // snapshot cannot wait for the load
+                        // task; a miss renders the same
+                        // placeholder the live card shows
+                        // before its icon lands.
+                        if let url = app.iconURL,
+                           let image = SourceIconCache.shared.cachedImage(for: url) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            Image("DefaultIcon")
+                                .resizable()
+                                .scaledToFill()
+                        }
+                    } else {
+                        SourceIconView(url: app.iconURL)
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 56 * 0.2))
                 cardTextStack
             }
             .allowsHitTesting(false)
@@ -138,68 +241,57 @@ struct LCSourceAppBanner: View {
             .alignmentGuide(VerticalAlignment.center) { _ in 16 }
         }
         .padding(12)
+        .frame(width: width)
         .background {
             RoundedRectangle(cornerSize: CGSize(width: 22, height: 22))
-                .fill(backgroundColor)
+                .fill(opaque ? opaqueBackgroundColor : backgroundColor)
         }
         .contentShape(Rectangle())
-        .onTapGesture {
+    }
+
+    private var opaqueBackgroundColor: Color {
+        dynamicColors ? primaryColor : Color("AppBannerBG")
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        Button {
             showDetail = true
+        } label: {
+            Label("lc.sources.detail".loc, systemImage: "info.circle")
         }
-        .contextMenu {
+        if let phase = downloadHelper.sourceInstallStates[app.bundleIdentifier] {
+            if phase == .queued {
+                Button {
+                    NotificationCenter.default.post(name: NSNotification.InstallPrioritizeJobNotification, object: app.bundleIdentifier)
+                } label: {
+                    Label("lc.sources.action.prioritize".loc, systemImage: "arrow.up.to.line")
+                }
+            }
+            if phase == .queued || phase == .downloading {
+                Button(role: .destructive) {
+                    let bundleID = app.bundleIdentifier
+                    lcConfirmCancelDownload {
+                        NotificationCenter.default.post(name: NSNotification.InstallCancelJobNotification, object: bundleID)
+                    }
+                } label: {
+                    Label("lc.sources.action.cancelDownload".loc, systemImage: "xmark.circle")
+                }
+            }
+        }
+        if let ignoreAction {
             Button {
-                showDetail = true
+                ignoreAction()
             } label: {
-                Label("lc.sources.detail".loc, systemImage: "info.circle")
-            }
-            if let phase = downloadHelper.sourceInstallStates[app.bundleIdentifier] {
-                if phase == .queued {
-                    Button {
-                        NotificationCenter.default.post(name: NSNotification.InstallPrioritizeJobNotification, object: app.bundleIdentifier)
-                    } label: {
-                        Label("lc.sources.action.prioritize".loc, systemImage: "arrow.up.to.line")
-                    }
-                }
-                if phase == .queued || phase == .downloading {
-                    Button(role: .destructive) {
-                        let bundleID = app.bundleIdentifier
-                        lcConfirmCancelDownload {
-                            NotificationCenter.default.post(name: NSNotification.InstallCancelJobNotification, object: bundleID)
-                        }
-                    } label: {
-                        Label("lc.sources.action.cancelDownload".loc, systemImage: "xmark.circle")
-                    }
-                }
-            }
-            if let ignoreAction {
-                Button {
-                    ignoreAction()
-                } label: {
-                    Label("lc.sources.ignoreVersion".loc, systemImage: "bell.slash")
-                }
-            }
-            if let unignoreAction {
-                Button {
-                    unignoreAction()
-                } label: {
-                    Label("lc.sources.action.unignore".loc, systemImage: "bell")
-                }
+                Label("lc.sources.ignoreVersion".loc, systemImage: "bell.slash")
             }
         }
-        .background {
-            NavigationLink(isActive: $showDetail) {
-                LCSourceAppDetailView(
-                    app: app,
-                    source: source,
-                    stateProvider: liveState,
-                    action: action,
-                    copyAction: copyAction,
-                    installVersionAction: installVersionAction
-                )
+        if let unignoreAction {
+            Button {
+                unignoreAction()
             } label: {
-                EmptyView()
+                Label("lc.sources.action.unignore".loc, systemImage: "bell")
             }
-            .hidden()
         }
     }
 
@@ -310,5 +402,18 @@ struct LCSourceAppBanner: View {
                     .lineLimit(1)
             }
         }
+    }
+}
+
+/// Reports the source card's laid-out size so the
+/// long-press snapshot can be rendered at that size
+/// and shown 5pt wider on each side (see previewCard
+/// above).
+private struct LCSourceCardSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        value = CGSize(width: max(value.width, next.width),
+                       height: max(value.height, next.height))
     }
 }

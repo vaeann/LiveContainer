@@ -535,6 +535,51 @@ func lcConfirmCancelDownload(_ action: @escaping () -> Void) {
     }
 }
 
+// Self-drawn progress bar for the download capsule (Ann
+// 2026-12-11): the system linear ProgressView paints its fill
+// past the end of its own track at/near 100%, and animating
+// its value did not smooth the steps. Here the fill is a
+// capsule whose width is exactly progress * track width,
+// clipped to the track, so it can never overflow; the width
+// change animates with easeOut for a smooth glide between
+// progress updates. A nil progress is the indeterminate
+// state (total size unknown): a short segment slides across
+// the track instead.
+private struct CapsuleProgressBar: View {
+    var progress: Double?
+
+    @State private var indeterminatePhase: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geometry in
+            let trackWidth = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color(UIColor.tertiarySystemFill))
+                if let progress {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: trackWidth * CGFloat(min(max(progress, 0), 1)))
+                        .animation(.easeOut(duration: 0.3), value: progress)
+                } else {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: trackWidth * 0.3)
+                        .offset(x: trackWidth * indeterminatePhase)
+                        .onAppear {
+                            indeterminatePhase = -0.3
+                            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                                indeterminatePhase = 1
+                            }
+                        }
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 4)
+    }
+}
+
 // Floating download progress capsule (Ann 2026-11-24, plan A):
 // replaces the old full-screen DownloadAlert, whose dim layer
 // swallowed every touch and froze the whole app for the length of
@@ -576,15 +621,14 @@ struct DownloadCapsule : View {
                 }
                 if helper.isDownloading {
                     if helper.totalSize > 0 {
-                        ProgressView(value: clampedProgress, total: 1)
-                            .animation(.easeOut(duration: 0.3), value: clampedProgress)
+                        CapsuleProgressBar(progress: Double(clampedProgress))
                         Text("\(helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) \(Int(clampedProgress * 100))%\(remainingSuffix)")
+                            .contentTransition(.numericText())
                             .animation(.easeOut(duration: 0.3), value: Int(clampedProgress * 100))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        ProgressView()
-                            .progressViewStyle(.linear)
+                        CapsuleProgressBar(progress: nil)
                         Text((helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) + remainingSuffix)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -594,8 +638,7 @@ struct DownloadCapsule : View {
                     // stays up with the real decompress/sign
                     // progress instead of disappearing until the
                     // next download starts.
-                    ProgressView(value: min(max(helper.installProgressPercentage, 0), 1), total: 1)
-                        .animation(.easeOut(duration: 0.3), value: helper.installProgressPercentage)
+                    CapsuleProgressBar(progress: Double(min(max(helper.installProgressPercentage, 0), 1)))
                     Text("lc.download.installing".loc + remainingSuffix)
                         .font(.caption)
                         .foregroundStyle(.secondary)

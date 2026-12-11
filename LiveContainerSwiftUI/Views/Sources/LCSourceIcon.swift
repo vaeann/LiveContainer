@@ -111,6 +111,24 @@ final class SourceIconCache: ObservableObject {
         return image
     }
 
+    /// Synchronous memory/disk lookup for the long-press
+    /// snapshot (Ann 2026-12-11): ImageRenderer cannot
+    /// await image(for:), and the icon on screen has by
+    /// definition already been cached. No network, no
+    /// failure bookkeeping — a miss is just nil.
+    func cachedImage(for url: URL) -> UIImage? {
+        let key = url.absoluteString as NSString
+        if let image = memoryCache.object(forKey: key) {
+            return image
+        }
+        guard let data = try? Data(contentsOf: fileURL(for: url)),
+              let image = UIImage(data: data) else {
+            return nil
+        }
+        memoryCache.setObject(image, forKey: key)
+        return image
+    }
+
     /// Forget every recorded failure (Ann 2026-11-26): a
     /// manual source refresh calls this, so an icon that
     /// failed earlier the same hour is downloaded again
