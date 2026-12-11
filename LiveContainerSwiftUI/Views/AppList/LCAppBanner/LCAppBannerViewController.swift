@@ -291,7 +291,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         let parameters = UIPreviewParameters()
         let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
         parameters.backgroundColor = cardColor
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -2, dy: 0), cornerRadius: 22)
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
             cardColor.setFill()
@@ -299,8 +299,8 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
         let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = bannerView.bounds.insetBy(dx: -2, dy: 0)
-        let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
+        snapshotView.frame = bannerView.bounds
+        let target = UIPreviewTarget(container: view, center: bannerView.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
 
