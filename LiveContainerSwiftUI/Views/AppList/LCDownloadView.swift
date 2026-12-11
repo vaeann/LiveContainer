@@ -944,6 +944,7 @@ extension View {
                     .fill(.regularMaterial)
                     .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
             }
+            .clipShape(RoundedRectangle(cornerRadius: 22))
             .overlay {
                 RoundedRectangle(cornerRadius: 22)
                     .strokeBorder(Color(UIColor.separator), lineWidth: 0.5)

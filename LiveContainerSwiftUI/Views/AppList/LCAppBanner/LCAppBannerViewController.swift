@@ -285,12 +285,24 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         _ interaction: UIContextMenuInteraction,
         previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
     ) -> UITargetedPreview? {
-        // Ann (2026-12-11): preview with the real card view,
-        // no snapshot.
+        // Opaque snapshot preview (Ann 2026-12-11, back to
+        // snapshot): the translucent card lets the system
+        // dimming show through.
         let parameters = UIPreviewParameters()
-        parameters.backgroundColor = .clear
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
-        return UITargetedPreview(view: bannerView, parameters: parameters)
+        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
+        parameters.backgroundColor = cardColor
+        let snapshotBounds = bannerView.bounds.insetBy(dx: -5, dy: 0)
+        parameters.visiblePath = UIBezierPath(roundedRect: snapshotBounds, cornerRadius: 22)
+        let renderer = UIGraphicsImageRenderer(bounds: snapshotBounds)
+        let snapshot = renderer.image { _ in
+            cardColor.setFill()
+            UIRectFill(snapshotBounds)
+            bannerView.drawHierarchy(in: bannerView.bounds.offsetBy(dx: 5, dy: 0), afterScreenUpdates: false)
+        }
+        let snapshotView = UIImageView(image: snapshot)
+        snapshotView.frame = snapshotBounds
+        let target = UIPreviewTarget(container: view, center: bannerView.center)
+        return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
 
     func contextMenuInteraction(
