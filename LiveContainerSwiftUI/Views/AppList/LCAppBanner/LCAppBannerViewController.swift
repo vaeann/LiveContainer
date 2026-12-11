@@ -289,16 +289,17 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         // from SideStore): the translucent card lets the
         // system dimming show through.
         let parameters = UIPreviewParameters()
-        parameters.backgroundColor = .systemBackground
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -2, dy: -2), cornerRadius: 24)
+        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
+        parameters.backgroundColor = cardColor
+        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -4, dy: -4), cornerRadius: 26)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
-            UIColor.systemBackground.setFill()
+            cardColor.setFill()
             UIRectFill(bannerView.bounds)
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
         let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = bannerView.bounds.insetBy(dx: -2, dy: -2)
+        snapshotView.frame = bannerView.bounds.insetBy(dx: -4, dy: -4)
         let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }

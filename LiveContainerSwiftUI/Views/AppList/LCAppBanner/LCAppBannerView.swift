@@ -11,7 +11,7 @@ final class LCAppBannerRootView: UIView {
 
     let runControl = LCAppBannerRunControl()
 
-    private let visualBackgroundView = UIView()
+    let visualBackgroundView = UIView()
     private let iconImageView = UIImageView()
     private let nameLabel = UILabel()
     private let versionLabel = UILabel()
