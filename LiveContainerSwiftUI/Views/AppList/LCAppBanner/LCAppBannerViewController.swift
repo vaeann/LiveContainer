@@ -65,8 +65,26 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         fatalError("init(coder:) has not been implemented")
     }
 
+    // SideStore-style container (Ann 2026-12-11): the card sits
+    // inside a container with horizontal margins, like SS's
+    // bannerView inside its cell, so the context-menu preview
+    // target (container + bannerView.center) anchors exactly.
+    // The list compensates with -8 horizontal padding, so the
+    // card's on-screen position and size are unchanged.
+    static let bannerHorizontalInset: CGFloat = 8
+
     override func loadView() {
-        view = bannerView
+        let container = UIView()
+        container.backgroundColor = .clear
+        bannerView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(bannerView)
+        NSLayoutConstraint.activate([
+            bannerView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.bannerHorizontalInset),
+            bannerView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Self.bannerHorizontalInset),
+            bannerView.topAnchor.constraint(equalTo: container.topAnchor),
+            bannerView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        view = container
     }
 
     override func viewDidLoad() {

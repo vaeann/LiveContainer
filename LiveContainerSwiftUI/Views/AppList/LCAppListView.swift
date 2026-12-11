@@ -717,6 +717,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
                 .transition(.scale)
             }
+            // The banner card insets itself 8pt inside its
+            // container (context-menu preview anchoring);
+            // widening the stack by the same 8pt keeps the
+            // card exactly where it was.
+            .padding(.horizontal, -LCAppBannerViewController.bannerHorizontalInset)
         }
     }
 
@@ -734,7 +739,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     LCRunningCloseBadge(size: 24) {
                         closeRunningApp(app)
                     }
-                    .offset(x: 56, y: 8)
+                    .offset(x: 56 + LCAppBannerViewController.bannerHorizontalInset, y: 8)
                 }
             }
     }
