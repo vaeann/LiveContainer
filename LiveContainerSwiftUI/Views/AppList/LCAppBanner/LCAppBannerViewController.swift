@@ -65,26 +65,8 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         fatalError("init(coder:) has not been implemented")
     }
 
-    // SideStore-style container (Ann 2026-12-11): the card sits
-    // inside a container with horizontal margins, like SS's
-    // bannerView inside its cell, so the context-menu preview
-    // target (container + bannerView.center) anchors exactly.
-    // The list compensates with -8 horizontal padding, so the
-    // card's on-screen position and size are unchanged.
-    static let bannerHorizontalInset: CGFloat = 8
-
     override func loadView() {
-        let container = UIView()
-        container.backgroundColor = .clear
-        bannerView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(bannerView)
-        NSLayoutConstraint.activate([
-            bannerView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.bannerHorizontalInset),
-            bannerView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Self.bannerHorizontalInset),
-            bannerView.topAnchor.constraint(equalTo: container.topAnchor),
-            bannerView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
-        view = container
+        view = bannerView
     }
 
     override func viewDidLoad() {
@@ -297,39 +279,6 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             self?.makeContextMenu()
         }
-    }
-
-    func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction,
-        previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
-    ) -> UITargetedPreview? {
-        // Opaque snapshot preview (Ann 2026-12-10, synced
-        // from SideStore): the translucent card lets the
-        // system dimming show through.
-        let parameters = UIPreviewParameters()
-        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
-        parameters.backgroundColor = cardColor
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
-        let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
-        let snapshot = renderer.image { _ in
-            cardColor.setFill()
-            UIRectFill(bannerView.bounds)
-            bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
-        }
-        let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = bannerView.bounds
-        let target = UIPreviewTarget(container: view, center: bannerView.center)
-        return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
-    }
-
-    func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction,
-        previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
-    ) -> UITargetedPreview? {
-        let parameters = UIPreviewParameters()
-        parameters.backgroundColor = .clear
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds, cornerRadius: 22)
-        return UITargetedPreview(view: bannerView, parameters: parameters)
     }
 
     private func openSettings() {
