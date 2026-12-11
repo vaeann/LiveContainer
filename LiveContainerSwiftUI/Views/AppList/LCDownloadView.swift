@@ -621,7 +621,7 @@ struct DownloadCapsule : View {
                 }
                 if helper.isDownloading {
                     if helper.totalSize > 0 {
-                        CapsuleProgressBar(progress: Double(clampedProgress))
+                        CapsuleProgressBar(progress: Double(clampedProgress)).id("download")
                         Text("\(helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) \(Int(clampedProgress * 100))%\(remainingSuffix)")
                             .numericTextTransition()
                             .animation(.easeOut(duration: 0.3), value: Int(clampedProgress * 100))
@@ -638,7 +638,7 @@ struct DownloadCapsule : View {
                     // stays up with the real decompress/sign
                     // progress instead of disappearing until the
                     // next download starts.
-                    CapsuleProgressBar(progress: Double(min(max(helper.installProgressPercentage, 0), 1)))
+                    CapsuleProgressBar(progress: Double(min(max(helper.installProgressPercentage, 0), 1))).id("install")
                     Text("lc.download.installing".loc + remainingSuffix)
                         .font(.caption)
                         .foregroundStyle(.secondary)
