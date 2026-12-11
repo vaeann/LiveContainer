@@ -623,7 +623,7 @@ struct DownloadCapsule : View {
                     if helper.totalSize > 0 {
                         CapsuleProgressBar(progress: Double(clampedProgress))
                         Text("\(helper.isPaused ? "lc.download.paused".loc : "lc.download.downloading".loc) \(Int(clampedProgress * 100))%\(remainingSuffix)")
-                            .contentTransition(.numericText())
+                            .numericTextTransition()
                             .animation(.easeOut(duration: 0.3), value: Int(clampedProgress * 100))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -975,6 +975,15 @@ extension View {
     // 2026-11-25). The only caller is in this module anyway.
     func downloadCapsule(helper: DownloadHelper, sharedModel: SharedModel) -> some View {
         self.modifier(DownloadCapsuleModifier(helper: helper, sharedModel: sharedModel))
+    }
+
+    @ViewBuilder
+    func numericTextTransition() -> some View {
+        if #available(iOS 16.0, *) {
+            self.contentTransition(.numericText())
+        } else {
+            self
+        }
     }
 
     /// The shared material-card look of the progress capsule and
