@@ -365,12 +365,21 @@ final class LCSourceBannerViewController: UIViewController, UIContextMenuInterac
         // side, Ann 2026-12-11): the translucent card lets
         // the system dimming show through.
         let parameters = UIPreviewParameters()
-        let cardColor = bannerView.opaqueBackgroundColor.withAlphaComponent(1)
+        // Blended, not full color: composite the
+        // translucent card background over the system
+        // background, same as the app-list card, so
+        // the install capsule stays visible
+        // (Ann 2026-12-12).
+        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground)
+            .lcCompositedOverSystemBackground(traitCollection: traitCollection)
         parameters.backgroundColor = cardColor
         parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -5, dy: 0), cornerRadius: 22)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
-            cardColor.setFill()
+            // System background fill: the translucent
+            // card background drawn over it composites
+            // to cardColor exactly once.
+            UIColor.systemBackground.setFill()
             UIRectFill(bannerView.bounds)
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }

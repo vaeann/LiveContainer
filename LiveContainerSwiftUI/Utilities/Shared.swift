@@ -193,6 +193,31 @@ extension UTType {
     static let p12 = UTType(filenameExtension: "p12")!
 }
 
+extension UIColor {
+    /// This color alpha-composited over the system
+    /// background, returned opaque (Ann 2026-12-12):
+    /// long-press snapshots of the translucent cards
+    /// must keep the card's pale on-screen color —
+    /// forcing alpha to 1 made the card the button
+    /// capsule's full color and the capsule vanished.
+    func lcCompositedOverSystemBackground(traitCollection: UITraitCollection) -> UIColor {
+        let foreground = resolvedColor(with: traitCollection)
+        let background = UIColor.systemBackground.resolvedColor(with: traitCollection)
+        var fr: CGFloat = 0, fg: CGFloat = 0, fb: CGFloat = 0, fa: CGFloat = 0
+        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
+        guard foreground.getRed(&fr, green: &fg, blue: &fb, alpha: &fa),
+              background.getRed(&br, green: &bg, blue: &bb, alpha: &ba) else {
+            return foreground.withAlphaComponent(1)
+        }
+        return UIColor(
+            red: fr * fa + br * (1 - fa),
+            green: fg * fa + bg * (1 - fa),
+            blue: fb * fa + bb * (1 - fa),
+            alpha: 1
+        )
+    }
+}
+
 extension Color {
     func readableTextColor() -> Color {
         let color = Color(.systemBackground)

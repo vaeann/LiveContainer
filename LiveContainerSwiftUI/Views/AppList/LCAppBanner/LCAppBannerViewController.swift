@@ -291,12 +291,21 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         // card lets the system
         // dimming show through.
         let parameters = UIPreviewParameters()
-        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground).withAlphaComponent(1)
+        // Blended, not full color: the card background
+        // is translucent, so composite it over the
+        // system background to keep the pale card and
+        // the visible button capsule (Ann 2026-12-12).
+        let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground)
+            .lcCompositedOverSystemBackground(traitCollection: traitCollection)
         parameters.backgroundColor = cardColor
         parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -5, dy: 0), cornerRadius: 22)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
-            cardColor.setFill()
+            // Fill with the system background, not the
+            // blended color: drawHierarchy draws the
+            // translucent card background over it, which
+            // composites to cardColor exactly once.
+            UIColor.systemBackground.setFill()
             UIRectFill(bannerView.bounds)
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
