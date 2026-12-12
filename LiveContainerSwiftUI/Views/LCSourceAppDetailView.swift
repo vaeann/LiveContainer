@@ -53,6 +53,34 @@ struct LCSourceAppDetailView: View {
         min(max(headerTextHeight, 72), 108)
     }
 
+    /// 版本历史按渠道显示（Ann 2026-12-12）：源文件带
+    /// releaseChannels 时，关 beta 显示 stable 渠道（含
+    /// 刚转正的版本，扁平 versions 列表里没有），开 beta
+    /// 显示所选 beta 渠道。开关与渠道名读 SideStore 同
+    /// 一套 UserDefaults 键（二合一同容器；独立版没设过
+    /// 就是关 beta、看 stable）。没渠道的源照旧用
+    /// versions。
+    private var historyVersions: [AltStoreSourceAppVersion] {
+        guard !app.releaseChannels.isEmpty else { return app.versions }
+        func releases(track: String) -> [AltStoreSourceAppVersion]? {
+            app.releaseChannels.first {
+                $0.track.lowercased() == track.lowercased()
+            }?.releases
+        }
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "isBetaUpdatesEnabled") {
+            let track = defaults.string(forKey: "betaUdpatesTrack")
+            let betaTrack = (track?.isEmpty == false) ? track! : "nightly"
+            if let beta = releases(track: betaTrack), !beta.isEmpty {
+                return beta
+            }
+        }
+        if let stable = releases(track: "stable"), !stable.isEmpty {
+            return stable
+        }
+        return app.versions
+    }
+
     private var descriptionText: String? {
         if let description = app.description, !description.isEmpty {
             return description
@@ -200,10 +228,10 @@ struct LCSourceAppDetailView: View {
                 }
             }
 
-            if !app.versions.isEmpty {
+            if !historyVersions.isEmpty {
                 Section {
                     // version history rows
-                    ForEach(app.versions) { version in
+                    ForEach(historyVersions) { version in
                         NavigationLink {
                             LCSourceAppVersionDetailView(
                                 app: app,

@@ -57,6 +57,7 @@ private struct AltStoreSourceAppResponse: Decodable {
     let size: FlexibleInt64?
     let screenshotURLs: [String]?
     let versions: [AltStoreSourceAppVersionResponse]?
+    let releaseChannels: [AltStoreSourceReleaseChannelResponse]?
 
     enum CodingKeys: String, CodingKey {
         case beta
@@ -74,7 +75,13 @@ private struct AltStoreSourceAppResponse: Decodable {
         case size
         case screenshotURLs
         case versions
+        case releaseChannels
     }
+}
+
+private struct AltStoreSourceReleaseChannelResponse: Decodable {
+    let track: String?
+    let releases: [AltStoreSourceAppVersionResponse]?
 }
 
 private struct AltStoreSourceAppVersionResponse: Decodable {
@@ -496,13 +503,26 @@ enum AltStoreSourceLoader {
             tintColor: color(from: response.tintColor ?? fallbackTint),
             screenshots: (response.screenshotURLs ?? []).compactMap { url(for: $0, baseURL: baseURL) },
             versions: versions,
+            releaseChannels: buildReleaseChannels(from: response, baseURL: baseURL),
             latestVersion: latest,
             isBeta: response.beta ?? false
         )
     }
     
     private static func buildVersions(from response: AltStoreSourceAppResponse, baseURL: URL) -> [AltStoreSourceAppVersion] {
-        guard let versions = response.versions else { return [] }
+        buildVersions(from: response.versions ?? [], baseURL: baseURL)
+    }
+
+    private static func buildReleaseChannels(from response: AltStoreSourceAppResponse, baseURL: URL) -> [AltStoreSourceReleaseChannel] {
+        (response.releaseChannels ?? []).compactMap { channel in
+            guard let track = channel.track, !track.isEmpty else { return nil }
+            let releases = buildVersions(from: channel.releases ?? [], baseURL: baseURL)
+            guard !releases.isEmpty else { return nil }
+            return AltStoreSourceReleaseChannel(track: track, releases: releases)
+        }
+    }
+
+    private static func buildVersions(from versions: [AltStoreSourceAppVersionResponse], baseURL: URL) -> [AltStoreSourceAppVersion] {
         return versions.compactMap { version in
             guard let versionString = version.version,
                   let downloadURLString = version.downloadURL,

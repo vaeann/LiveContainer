@@ -20,6 +20,18 @@ struct AltStoreSourceAppVersion: Identifiable, Hashable {
     let size: Int64?
 }
 
+/// One release channel from the source file
+/// (`releaseChannels`, e.g. nightly / stable) — the
+/// detail page's version history follows the channel
+/// the beta-updates switch selects (Ann 2026-12-12:
+/// beta off shows the stable releases, including a
+/// just-promoted one the flat `versions` list lacks).
+struct AltStoreSourceReleaseChannel: Identifiable, Hashable {
+    var id: String { track }
+    let track: String
+    let releases: [AltStoreSourceAppVersion]
+}
+
 struct AltStoreSourceApp: Identifiable, Hashable {
     let id = UUID()
     let name: String
@@ -31,6 +43,7 @@ struct AltStoreSourceApp: Identifiable, Hashable {
     let tintColor: Color?
     let screenshots: [URL]
     let versions: [AltStoreSourceAppVersion]
+    var releaseChannels: [AltStoreSourceReleaseChannel] = []
     let latestVersion: AltStoreSourceAppVersion?
     let isBeta: Bool
 }
