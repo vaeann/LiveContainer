@@ -9,6 +9,31 @@ import Foundation
 import SwiftUI
 import UserNotifications
 
+/// The built-in SideStore entry for the tab pages'
+/// top-left corner (Ann 2026-12-12): the same button
+/// the apps page has carried — SideStore's own
+/// Sources tab glyph, template-tinted like the
+/// neighbouring toolbar buttons — now shared by the
+/// sources, tweaks and settings pages too. Only
+/// exists in the combined build; standalone has no
+/// built-in SideStore to open, so it renders nothing
+/// there (the apps page keeps its Help fallback).
+struct LCSideStoreEntryButton: View {
+    var body: some View {
+        if UserDefaults.sideStoreExist() {
+            Button {
+                LCUtils.openSideStore()
+            } label: {
+                Image("Sources")
+                    .renderingMode(.template)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
+            }
+        }
+    }
+}
+
 struct LCTabView: View {
     @State var errorShow = false
     @State var crashReportShow = false

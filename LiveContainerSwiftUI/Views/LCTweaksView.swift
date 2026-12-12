@@ -256,6 +256,11 @@ struct LCTweakFolderView : View {
         }
         .navigationTitle(isRoot ? "lc.tabView.tweaks".loc : baseUrl.lastPathComponent)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if isRoot {
+                    LCSideStoreEntryButton()
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if !isTweakSigning && LCSharedUtils.certificatePassword() != nil {
                     Button {

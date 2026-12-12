@@ -420,6 +420,11 @@ struct LCSettingsView: View {
                 }
             }
             .navigationBarTitle("lc.tabView.settings".loc)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    LCSideStoreEntryButton()
+                }
+            }
             .alert("lc.common.error".loc, isPresented: $errorShow){
             } message: {
                 Text(errorInfo)
