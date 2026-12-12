@@ -739,7 +739,9 @@ final class LCSourceInstallControl: UIControl {
     }
 
     private func initialize() {
-        capsuleLabel.font = .boldSystemFont(ofSize: 17)
+        // Same capsule text as the app page run button
+        // (Ann 2026-12-13): 16pt bold, white on tint.
+        capsuleLabel.font = .systemFont(ofSize: 16, weight: .bold)
         capsuleLabel.textAlignment = .center
         capsuleLabel.lineBreakMode = .byTruncatingTail
         capsuleLabel.adjustsFontSizeToFitWidth = true
@@ -767,8 +769,8 @@ final class LCSourceInstallControl: UIControl {
             subview.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            capsuleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            capsuleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            capsuleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            capsuleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             capsuleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
 
             cloudImageView.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -851,9 +853,10 @@ final class LCSourceInstallControl: UIControl {
             capsuleLabel.text = configuration.buttonState.title
             capsuleLabel.textColor = ignored ? .secondaryLabel : .white
             backgroundColor = ignored ? .tertiarySystemFill : tint
-            let titleWidth = (configuration.buttonState.title as NSString)
-                .size(withAttributes: [.font: capsuleLabel.font as Any]).width
-            modeWidth = ceil(titleWidth) + 36
+            // Same fixed 70x32 capsule as the app page
+            // run button (Ann 2026-12-13); longer titles
+            // shrink to fit like there.
+            modeWidth = 70
             isEnabled = true
         }
         invalidateIntrinsicContentSize()
