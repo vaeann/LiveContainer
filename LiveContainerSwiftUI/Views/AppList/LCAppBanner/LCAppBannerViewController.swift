@@ -298,7 +298,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         let cardColor = (bannerView.visualBackgroundView.backgroundColor ?? .systemBackground)
             .lcCompositedOverSystemBackground(traitCollection: traitCollection)
         parameters.backgroundColor = cardColor
-        parameters.visiblePath = UIBezierPath(roundedRect: bannerView.bounds.insetBy(dx: -5, dy: 0), cornerRadius: 22)
+        parameters.visiblePath = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: bannerView.bounds.width + 10, height: bannerView.bounds.height), cornerRadius: 22)
         let renderer = UIGraphicsImageRenderer(bounds: bannerView.bounds)
         let snapshot = renderer.image { _ in
             // Fill with the system background, not the
@@ -310,7 +310,7 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
             bannerView.drawHierarchy(in: bannerView.bounds, afterScreenUpdates: false)
         }
         let snapshotView = UIImageView(image: snapshot)
-        snapshotView.frame = bannerView.bounds.insetBy(dx: -5, dy: 0)
+        snapshotView.frame = CGRect(x: 0, y: 0, width: bannerView.bounds.width + 10, height: bannerView.bounds.height)
         let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
     }
