@@ -286,7 +286,7 @@ struct LCSourceAppDetailView: View {
                     activeToast.undo?()
                     dismissToast()
                 }
-                .padding(.top, 6)
+                .padding(.top, 54)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .zIndex(1)
             }

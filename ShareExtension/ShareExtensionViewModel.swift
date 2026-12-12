@@ -320,21 +320,47 @@ final class ShareExtensionViewModel: ObservableObject {
             isLocked: false,
             isJITNeeded: false,
             containers: [container],
-            iconURL: builtInSideStoreIconURL(),
+            iconURL: builtInSideStoreIconURL(frameworkURL: sideStoreFrameworkURL),
             lastLaunched: nil,
             installationDate: nil,
             isBuiltInSideStore: true
         )
     }
 
-    private func builtInSideStoreIconURL() -> URL? {
-        guard let privateDocURL else {
-            return nil
+    private func builtInSideStoreIconURL(frameworkURL: URL) -> URL? {
+        if let privateDocURL {
+            let iconCacheURL = privateDocURL
+                .appendingPathComponent("SideStore/Library/Caches", isDirectory: true)
+                .appendingPathComponent("BuiltInSideStoreIconCache", isDirectory: true)
+            if let cachedIconURL = preferredIconURL(in: iconCacheURL) {
+                return cachedIconURL
+            }
         }
-        let iconCacheURL = privateDocURL
-            .appendingPathComponent("SideStore/Library/Caches", isDirectory: true)
-            .appendingPathComponent("BuiltInSideStoreIconCache", isDirectory: true)
-        return preferredIconURL(in: iconCacheURL)
+        // Cache not generated yet (fresh install / cleared):
+        // fall back to the icon files shipped inside
+        // SideStoreApp.framework so the share sheet never
+        // shows a blank SideStore icon.
+        return frameworkIconURL(in: frameworkURL)
+    }
+
+    private func frameworkIconURL(in frameworkURL: URL) -> URL? {
+        var candidateNames = [String]()
+        if let infoPlist = NSDictionary(contentsOf: frameworkURL.appendingPathComponent("Info.plist")) as? [String: Any],
+           let icons = infoPlist["CFBundleIcons"] as? [String: Any],
+           let primaryIcon = icons["CFBundlePrimaryIcon"] as? [String: Any],
+           let iconFiles = primaryIcon["CFBundleIconFiles"] as? [String] {
+            candidateNames.append(contentsOf: iconFiles)
+        }
+        candidateNames.append(contentsOf: ["AppIcon60x60", "AppIcon76x76", "AppIcon"])
+        for name in candidateNames {
+            for suffix in ["@3x.png", "@2x.png", ".png", ""] {
+                let iconURL = frameworkURL.appendingPathComponent(name + suffix)
+                if FileManager.default.fileExists(atPath: iconURL.path) {
+                    return iconURL
+                }
+            }
+        }
+        return nil
     }
 
     private func iconURL(for appURL: URL) -> URL? {

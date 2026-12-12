@@ -43,6 +43,10 @@ struct LCSourceAppBanner: View {
     let liveState: () -> LCSourceAppButtonState
     let action: () -> Void
     let copyAction: () -> Void
+    /// Long-press "SideStore 签名安装" (Ann 2026-12-12):
+    /// nil when the latest version has no download URL,
+    /// same condition as the copy button.
+    let sideStoreInstallAction: (() -> Void)?
     let ignoreAction: (() -> Void)?
     /// Lifts this version's ignore (Ann 2026-11-27);
     /// offered exactly when ignoreAction is not.
@@ -96,6 +100,7 @@ struct LCSourceAppBanner: View {
             downloadHelper: downloadHelper,
             action: action,
             copyAction: copyAction,
+            sideStoreInstallAction: sideStoreInstallAction,
             ignoreAction: ignoreAction,
             unignoreAction: unignoreAction,
             onTap: { showDetail = true }
@@ -159,6 +164,7 @@ struct LCSourceBannerConfiguration {
     let downloadHelper: DownloadHelper
     let action: () -> Void
     let copyAction: () -> Void
+    let sideStoreInstallAction: (() -> Void)?
     let ignoreAction: (() -> Void)?
     let unignoreAction: (() -> Void)?
     let onTap: () -> Void
@@ -314,6 +320,12 @@ final class LCSourceBannerViewController: UIViewController, UIContextMenuInterac
                 self?.configuration.onTap()
             }
         ]
+        if let sideStoreInstallAction = configuration.sideStoreInstallAction {
+            children.append(UIAction(title: "lc.sources.action.sideStoreInstall".loc,
+                                     image: UIImage(systemName: "square.and.arrow.down")) { _ in
+                sideStoreInstallAction()
+            })
+        }
         if let phase = configuration.phase {
             if phase == .queued {
                 children.append(UIAction(title: "lc.sources.action.prioritize".loc,

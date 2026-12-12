@@ -285,7 +285,7 @@ struct LCSourcesView: View {
                     activeToast.undo?()
                     dismissToast()
                 }
-                .padding(.top, 6)
+                .padding(.top, 54)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .zIndex(1)
             }
@@ -750,6 +750,7 @@ struct LCSourcesView: View {
                 }
             },
             copyAction: { copyLatestDownloadURL(app) },
+            sideStoreInstallAction: app.latestVersion?.downloadURL != nil ? { sideStoreSignInstall(app) } : nil,
             ignoreAction: (update && !ignored) ? { ignoreUpdate(for: app) } : nil,
             unignoreAction: (update && ignored) ? { unignoreUpdate(for: app) } : nil,
             installVersionAction: { version in install(app: app, version: version) }
@@ -864,6 +865,37 @@ struct LCSourcesView: View {
             // every neighbouring action (Ann 2026-11-29
             // audit): the reminder bar confirms it.
             showToast(.success, "已复制，打开SideStore自动签名安装")
+        }
+    }
+
+    /// Long-press "SideStore 签名安装" (Ann 2026-12-12):
+    /// copy the latest version's link, then open
+    /// SideStore — its clipboard check on the apps page
+    /// pops the install prompt by itself. Combined
+    /// build goes through the same deep-link path an
+    /// external sidestore:// URL takes (apps tab, then
+    /// the built-in SideStore launches); standalone
+    /// opens the standalone SideStore by its scheme.
+    private func sideStoreSignInstall(_ app: AltStoreSourceApp) {
+        guard let url = app.latestVersion?.downloadURL,
+              let sideStoreURL = URL(string: "sidestore://") else { return }
+        UIPasteboard.general.string = url.absoluteString
+        if UserDefaults.sideStoreExist() {
+            withAnimation {
+                sharedModel.selectedTab = .apps
+            }
+            // Next runloop, so the app list's deep-link
+            // handler already sees the apps tab selected
+            // (its guard drops links for other tabs).
+            DispatchQueue.main.async {
+                sharedModel.deepLink = sideStoreURL
+            }
+        } else {
+            UIApplication.shared.open(sideStoreURL) { [self] success in
+                if !success {
+                    showToast(.error, "未找到SideStore，链接已复制")
+                }
+            }
         }
     }
 

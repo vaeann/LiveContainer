@@ -32601,6 +32601,29 @@
         }
       }
     },
+    "lc.sources.action.sideStoreInstall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install with SideStore"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SideStore 签名安装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SideStore 簽名安裝"
+          }
+        }
+      }
+    },
     "lc.sources.action.unignore" : {
       "extractionState" : "manual",
       "localizations" : {

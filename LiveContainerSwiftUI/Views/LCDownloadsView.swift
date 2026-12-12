@@ -36,6 +36,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// File scope, not a static property of the view: static
 /// stored properties are not supported in generic types,
@@ -159,21 +160,37 @@ struct LCDownloadsView<SegmentPicker: View>: View {
                     // which still asks first).
                     VStack(spacing: 12) {
                         ForEach(visiblePackages) { record in
-                            card(for: record)
-                                .contextMenu {
-                                    if record.isComplete {
-                                        Button {
-                                            packageToShare = record
-                                        } label: {
-                                            Label("lc.downloads.share".loc, systemImage: "square.and.arrow.up")
-                                        }
-                                    }
-                                    Button(role: .destructive) {
-                                        requestDelete(record)
-                                    } label: {
-                                        Label("lc.downloads.delete".loc, systemImage: "trash")
-                                    }
+                            // Long press rides the same
+                            // UIKit snapshot preview as the
+                            // source / app cards (Ann
+                            // 2026-12-12): the SwiftUI card
+                            // is hosted in a view controller
+                            // whose root view carries the
+                            // context-menu interaction, so
+                            // the menu lifts an opaque
+                            // snapshot of the card instead
+                            // of the system default preview.
+                            LCDownloadCardHost(
+                                cardBackgroundColor: dynamicColors
+                                    ? UIColor(cardTint(for: record).opacity(0.5))
+                                    : (UIColor(named: "AppBannerBG") ?? .secondarySystemBackground)
+                            ) {
+                                var children: [UIMenuElement] = []
+                                if record.isComplete {
+                                    children.append(UIAction(title: "lc.downloads.share".loc,
+                                                             image: UIImage(systemName: "square.and.arrow.up")) { _ in
+                                        packageToShare = record
+                                    })
                                 }
+                                children.append(UIAction(title: "lc.downloads.delete".loc,
+                                                         image: UIImage(systemName: "trash"),
+                                                         attributes: .destructive) { _ in
+                                    requestDelete(record)
+                                })
+                                return UIMenu(title: "", children: children)
+                            } content: {
+                                card(for: record)
+                            }
                         }
                     }
                     .padding(.horizontal)
@@ -368,5 +385,155 @@ struct LCDownloadsView<SegmentPicker: View>: View {
 
     static func formatSize(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+/// Hosts one download card so its long press matches the
+/// source / app cards (Ann 2026-12-12): a UIKit root view
+/// carries the UIContextMenuInteraction and the highlight
+/// preview is an opaque snapshot of the card, widened 5pt
+/// on each side and re-centered, with the translucent card
+/// color composited over the system background so the
+/// install capsule stays visible — the same writing as
+/// LCSourceBannerViewController / LCAppBannerViewController.
+/// The card face itself stays the SwiftUI card above; only
+/// the long-press layer is UIKit. Buttons inside keep
+/// their own taps, as on the source card.
+private struct LCDownloadCardHost<Content: View>: UIViewControllerRepresentable {
+    let cardBackgroundColor: UIColor
+    let menuProvider: () -> UIMenu
+    let content: Content
+
+    init(cardBackgroundColor: UIColor,
+         menuProvider: @escaping () -> UIMenu,
+         @ViewBuilder content: () -> Content) {
+        self.cardBackgroundColor = cardBackgroundColor
+        self.menuProvider = menuProvider
+        self.content = content()
+    }
+
+    func makeUIViewController(context: Context) -> LCDownloadCardViewController<Content> {
+        LCDownloadCardViewController(content: content,
+                                     cardBackgroundColor: cardBackgroundColor,
+                                     menuProvider: menuProvider)
+    }
+
+    func updateUIViewController(_ uiViewController: LCDownloadCardViewController<Content>, context: Context) {
+        uiViewController.update(content: content,
+                                cardBackgroundColor: cardBackgroundColor,
+                                menuProvider: menuProvider)
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: LCDownloadCardViewController<Content>, context: Context) -> CGSize? {
+        guard let width = proposal.width else {
+            return nil
+        }
+        let height = uiViewController.hostingController
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: height)
+    }
+}
+
+private final class LCDownloadCardViewController<Content: View>: UIViewController, UIContextMenuInteractionDelegate {
+    let hostingController: UIHostingController<Content>
+    private var cardBackgroundColor: UIColor
+    private var menuProvider: () -> UIMenu
+
+    init(content: Content, cardBackgroundColor: UIColor, menuProvider: @escaping () -> UIMenu) {
+        self.hostingController = UIHostingController(rootView: content)
+        self.cardBackgroundColor = cardBackgroundColor
+        self.menuProvider = menuProvider
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        // Pre-iOS 16 sizing fallback, same as the source
+        // card: height only (12pt padding + 56pt icon +
+        // 12pt padding), width from the list.
+        preferredContentSize = CGSize(width: 0, height: 80)
+
+        addChild(hostingController)
+        view.addSubview(hostingController.view)
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor),
+            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        hostingController.didMove(toParent: self)
+
+        // The interaction sits on the card root, above the
+        // install / resume capsule in the same layer —
+        // long-press anywhere opens the menu, the capsule
+        // still takes its tap.
+        view.addInteraction(UIContextMenuInteraction(delegate: self))
+    }
+
+    func update(content: Content, cardBackgroundColor: UIColor, menuProvider: @escaping () -> UIMenu) {
+        loadViewIfNeeded()
+        hostingController.rootView = content
+        self.cardBackgroundColor = cardBackgroundColor
+        self.menuProvider = menuProvider
+    }
+
+    // MARK: - Context menu
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            self?.menuProvider()
+        }
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        // Opaque snapshot preview, same writing as the
+        // source / app-list cards (b5d5856 with 5pt added
+        // on each side, Ann 2026-12-11): the translucent
+        // card lets the system dimming show through.
+        let parameters = UIPreviewParameters()
+        // Blended, not full color: composite the
+        // translucent card background over the system
+        // background, same as the source card, so the
+        // install capsule stays visible (Ann 2026-12-12).
+        parameters.backgroundColor = cardBackgroundColor
+            .lcCompositedOverSystemBackground(traitCollection: traitCollection)
+        parameters.visiblePath = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: view.bounds.width + 10, height: view.bounds.height), cornerRadius: 22)
+        let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
+        let snapshot = renderer.image { _ in
+            // System background fill: the translucent
+            // card background drawn over it composites
+            // to the blended color exactly once.
+            UIColor.systemBackground.setFill()
+            UIRectFill(view.bounds)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let snapshotView = UIImageView(image: snapshot)
+        snapshotView.frame = CGRect(x: 0, y: 0, width: view.bounds.width + 10, height: view.bounds.height)
+        let target = UIPreviewTarget(container: view.superview ?? view, center: view.center)
+        return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? {
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: view.bounds, cornerRadius: 22)
+        return UITargetedPreview(view: view, parameters: parameters)
     }
 }
