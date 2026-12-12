@@ -25,6 +25,9 @@ struct LCSourceAppDetailView: View {
     let installVersionAction: (AltStoreSourceAppVersion) -> Void
 
     @State private var copied = false
+    @State private var copiedVersionID: UUID?
+    @State private var activeToast: LCSourceToastData?
+    @State private var toastDismissTask: Task<Void, Never>?
     @State private var notesExpanded = false
     @State private var headerTextHeight: CGFloat = 0
     @EnvironmentObject private var downloadHelper: DownloadHelper
@@ -217,6 +220,16 @@ struct LCSourceAppDetailView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                // 复制该版本下载链接（Ann
+                                // 2026-12-12）：在安装按钮前面，
+                                // 和列表行复制同款图标/对勾反馈。
+                                Button {
+                                    copyVersionURL(version)
+                                } label: {
+                                    Image(systemName: copiedVersionID == version.id ? "checkmark" : "doc.on.doc")
+                                        .frame(width: 36, height: 36)
+                                }
+                                .buttonStyle(.borderless)
                                 Button {
                                     installVersionAction(version)
                                 } label: {
@@ -236,7 +249,49 @@ struct LCSourceAppDetailView: View {
                 }
             }
         }
+        // 复制提醒条和源页同款（Ann 2026-12-12）：源页的
+        // Toast 浮层在列表页上，推到详情页就看不见了，
+        // 这里自己挂一份。
+        .overlay(alignment: .top) {
+            if let activeToast {
+                LCSourceToastView(toast: activeToast) {
+                    activeToast.undo?()
+                    dismissToast()
+                }
+                .padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(1)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: activeToast?.id)
         // 顶部导航栏不显示 App 名字（Ann 2026-11-26）：名字在头部卡片里有
+    }
+
+    private func copyVersionURL(_ version: AltStoreSourceAppVersion) {
+        UIPasteboard.general.string = version.downloadURL.absoluteString
+        copiedVersionID = version.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copiedVersionID == version.id {
+                copiedVersionID = nil
+            }
+        }
+        showToast(.success, "已复制，打开SideStore自动签名安装")
+    }
+
+    private func showToast(_ kind: LCToastKind, _ message: String, undo: (() -> Void)? = nil) {
+        let toast = LCSourceToastData(kind: kind, message: message, undo: undo)
+        activeToast = toast
+        toastDismissTask?.cancel()
+        toastDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, activeToast?.id == toast.id else { return }
+            activeToast = nil
+        }
+    }
+
+    private func dismissToast() {
+        toastDismissTask?.cancel()
+        activeToast = nil
     }
 
     private func versionOnlyText(_ version: AltStoreSourceAppVersion) -> String {

@@ -863,7 +863,7 @@ struct LCSourcesView: View {
             // The copy used to land in silence, unlike
             // every neighbouring action (Ann 2026-11-29
             // audit): the reminder bar confirms it.
-            showToast(.success, "lc.common.copied".loc)
+            showToast(.success, "已复制，打开SideStore自动签名安装")
         }
     }
 
