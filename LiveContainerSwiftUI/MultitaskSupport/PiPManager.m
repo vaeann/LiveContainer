@@ -124,7 +124,8 @@ static PiPManager* sharedInstance = nil;
     [self.displayingDecoratedVC updateVerticalConstraints];
     
     self.pipVideoCallContentView.transform = CGAffineTransformIdentity;
-    if([NSUserDefaults.lcSharedDefaults boolForKey:@"LCAutoEndPiP"]) {
+    NSNumber *autoEndPiP = [NSUserDefaults.lcSharedDefaults objectForKey:@"LCAutoEndPiP"];
+    if(autoEndPiP ? autoEndPiP.boolValue : YES) {
         self.pipController = nil;
         self.pipVideoCallViewController = nil;
     }

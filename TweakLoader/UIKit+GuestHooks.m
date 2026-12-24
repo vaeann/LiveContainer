@@ -98,7 +98,8 @@ void LCShowSwitchAppConfirmation(NSURL *url, NSString* bundleId, bool isSharedAp
     }
     
     // if LCSwitchAppWithoutAsking is enabled we directly open the app in current lc
-    if ([NSUserDefaults.lcUserDefaults boolForKey:@"LCSwitchAppWithoutAsking"]) {
+    NSNumber *switchWithoutAsking = [NSUserDefaults.lcUserDefaults objectForKey:@"LCSwitchAppWithoutAsking"];
+    if (switchWithoutAsking ? switchWithoutAsking.boolValue : YES) {
         [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithURL:url];
         return;
     }
@@ -186,7 +187,8 @@ void openUniversalLink(NSString* decodedUrl) {
 }
 
 void LCOpenWebPage(NSString* webPageUrlString, NSString* originalUrl) {
-    if ([NSUserDefaults.lcUserDefaults boolForKey:@"LCOpenWebPageWithoutAsking"]) {
+    NSNumber *openWithoutAsking = [NSUserDefaults.lcUserDefaults objectForKey:@"LCOpenWebPageWithoutAsking"];
+    if (openWithoutAsking ? openWithoutAsking.boolValue : YES) {
         openUniversalLink(webPageUrlString);
         return;
     }

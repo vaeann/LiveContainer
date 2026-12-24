@@ -52,7 +52,8 @@ static const CGFloat LCResizeHandleSize = 44;
     if (maximizedOverride != nil && overrideAge < 30) {
         _isMaximized = maximizedOverride.boolValue;
     } else {
-        _isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+        NSNumber *launchMaximized = [NSUserDefaults.lcUserDefaults objectForKey:@"LCLaunchMultitaskMaximized"];
+        _isMaximized = launchMaximized ? launchMaximized.boolValue : YES;
     }
     if (maximizedOverride != nil) {
         [NSUserDefaults.lcUserDefaults removeObjectForKey:@"LCNextLaunchMaximizedOverride"];
@@ -466,7 +467,8 @@ static const CGFloat LCResizeHandleSize = 44;
 }
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
-    BOOL skipTerminationScreen = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCSkipTerminatedScreen"];
+    NSNumber *skipStored = [NSUserDefaults.lcSharedDefaults objectForKey:@"LCSkipTerminatedScreen"];
+    BOOL skipTerminationScreen = skipStored ? skipStored.boolValue : YES;
     BOOL isManual = _isAppTerminationRequested;
     if(isManual || skipTerminationScreen) {
         
@@ -666,7 +668,10 @@ static const CGFloat LCResizeHandleSize = 44;
 // 「默认最大化多任务窗口」（LCLaunchMultitaskMaximized）已恢复
 // 原生职责，只决定窗口打开时是否最大化，不再掺和窗口栏。
 - (BOOL)shouldHideWindowBar {
-    return [NSUserDefaults.lcUserDefaults boolForKey:@"LCHideWindowBar"];
+    // Ann's fork (2026-12-23): default on; only an explicit
+    // off in settings shows the window bar.
+    NSNumber *stored = [NSUserDefaults.lcUserDefaults objectForKey:@"LCHideWindowBar"];
+    return stored ? stored.boolValue : YES;
 }
 
 // 四角把手（Ann 2026-11-22 定）：形态照抄右下角现有的缩放把手

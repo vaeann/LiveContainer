@@ -49,8 +49,8 @@ struct LCSettingsView: View {
     
 
     @AppStorage("LCFrameShortcutIcons") var frameShortIcon = false
-    @AppStorage("LCSwitchAppWithoutAsking") var silentSwitchApp = false
-    @AppStorage("LCOpenWebPageWithoutAsking") var silentOpenWebPage = false
+    @AppStorage("LCSwitchAppWithoutAsking") var silentSwitchApp = true
+    @AppStorage("LCOpenWebPageWithoutAsking") var silentOpenWebPage = true
     @AppStorage("LCDontSignApp", store: LCUtils.appGroupUserDefault) var dontSignApp = false
     @AppStorage("LCStrictHiding", store: LCUtils.appGroupUserDefault) var strictHiding = false
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
@@ -79,6 +79,10 @@ struct LCSettingsView: View {
     // installed packages in it.
     @AppStorage("LCSaveDownloadedPackages") var saveDownloadedPackages = true
     @AppStorage("LCDownloadsPageEnabled") var downloadsPageEnabled = true
+
+    // Ann's fork (2026-12-23): GitHub加速 switch +
+    // current-proxy row in the source-management group.
+    @ObservedObject private var gitHubProxy = GitHubProxyManager.shared
 
     @State private var isViewAppeared = false
     
@@ -201,6 +205,15 @@ struct LCSettingsView: View {
                             Text("lc.settings.savePackages".loc)
                         }
                         .disabled(!downloadsPageEnabled)
+                        // Ann's fork (2026-12-23): GitHub加速.
+                        // Current-proxy row only while enabled.
+                        Toggle("GitHub加速", isOn: Binding(
+                            get: { gitHubProxy.isEnabled },
+                            set: { gitHubProxy.setEnabled($0) }
+                        ))
+                        if gitHubProxy.isEnabled {
+                            GitHubProxyCurrentRow()
+                        }
                     } header: {
                         Text("lc.settings.sourceManagement".loc)
                     }

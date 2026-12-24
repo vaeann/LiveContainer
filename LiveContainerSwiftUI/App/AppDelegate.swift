@@ -45,6 +45,10 @@ import Intents
         // （Ann 2026-12-13）。独立版自动跳过。
         LCSelfReinstallLoopback.checkOnLaunch()
 
+        // Ann's fork (2026-12-23): GitHub加速 speed test
+        // on launch, only when enabled and past cooldown.
+        Task { @MainActor in GitHubProxyManager.shared.testOnLaunchIfNeeded() }
+
         return true
     }
     
