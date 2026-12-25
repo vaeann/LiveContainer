@@ -5,7 +5,7 @@ name: Xcode - Build
 # (only-when-changed), so republishing with a newer
 # embedded SideStore needs a new commit here, not
 # just a manual dispatch of the same commit.
-# Embedded SideStore nightly: 0.7.0.141 (2026-12-21).
+# Embedded SideStore nightly: 0.7.0.148 (2026-12-25).
 
 on: 
   push:
