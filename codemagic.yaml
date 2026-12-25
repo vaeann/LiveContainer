@@ -41,9 +41,6 @@ workflows:
       - name: Submodules
         script: |
           git submodule update --init --recursive
-      - name: Prepare Dependencies
-        script: |
-          sh .github/prepare_dependencies.sh
       - name: Archive
         script: |
           set -o pipefail
