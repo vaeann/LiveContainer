@@ -382,6 +382,26 @@ class AppInfoProvider {
             name: UIDevice.orientationDidChangeNotification,
             object: nil
         )
+        // Shake listening follows the app state (Ann
+        // 2026-12-24): background stops it so a shake
+        // out there cannot flip the persisted hidden
+        // flag unseen; becoming active restarts it if
+        // the switch is on. Inactive transitions (an
+        // overlay, a switch in progress) do not stop
+        // it — the toggle itself checks for .active —
+        // so there is no stop without a matching start.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
         // A shake-hidden handle from a previous launch
         // stays hidden (the flag is persisted), and if
         // the switch is already on, start listening now.
@@ -392,6 +412,14 @@ class AppInfoProvider {
         NotificationCenter.default.removeObserver(self)
         NotificationCenter.default.removeObserver(self, name: UIDevice.orientationDidChangeNotification, object: nil)
         shakeMotionManager.stopDeviceMotionUpdates()
+    }
+
+    @objc private func appDidEnterBackground() {
+        stopShakeListening()
+    }
+
+    @objc private func appDidBecomeActive() {
+        syncShakeListening()
     }
 
     @objc private func deviceOrientationDidChange() {
@@ -897,8 +925,27 @@ class AppInfoProvider {
     /// next flip is immediate.
     private let shakeHapticGenerator = UIImpactFeedbackGenerator(style: .rigid)
 
+    private func stopShakeListening() {
+        if shakeMotionManager.isDeviceMotionActive {
+            shakeMotionManager.stopDeviceMotionUpdates()
+        }
+        // A half-finished shake must not survive a stop:
+        // spikes recorded before backgrounding would
+        // otherwise pair with the first spike after
+        // returning and flip the handle unasked.
+        shakeSpikeTimes.removeAll()
+        shakeSettleWorkItem?.cancel()
+        shakeSettleWorkItem = nil
+    }
+
     private func syncShakeListening() {
-        if shakeToHideHandleEnabled {
+        // Only listen while active: a defaults change
+        // landing in the background must not restart
+        // the listener the background stop just killed.
+        // Launch-time inactive is covered by the
+        // didBecomeActive restart.
+        if shakeToHideHandleEnabled,
+           UIApplication.shared.applicationState == .active {
             guard shakeMotionManager.isDeviceMotionAvailable,
                   !shakeMotionManager.isDeviceMotionActive else { return }
             shakeMotionManager.deviceMotionUpdateInterval = 1.0 / 50.0
@@ -906,15 +953,15 @@ class AppInfoProvider {
                 guard let self, let motion else { return }
                 self.noteShakeSample(motion.userAcceleration, at: motion.timestamp)
             }
-        } else if shakeMotionManager.isDeviceMotionActive {
-            shakeMotionManager.stopDeviceMotionUpdates()
-            shakeSpikeTimes.removeAll()
-            shakeSettleWorkItem?.cancel()
-            shakeSettleWorkItem = nil
+        } else {
+            stopShakeListening()
         }
     }
 
     private func noteShakeSample(_ acceleration: CMAcceleration, at timestamp: TimeInterval) {
+        // Samples landing while inactive (overlay up,
+        // switch in progress) never build a shake.
+        guard UIApplication.shared.applicationState == .active else { return }
         let magnitude = (acceleration.x * acceleration.x
             + acceleration.y * acceleration.y
             + acceleration.z * acceleration.z).squareRoot()
@@ -972,7 +1019,11 @@ class AppInfoProvider {
     /// while the dock is not up there is nothing to hide —
     /// a shake then does nothing at all, not even a tick.
     private func toggleShakeHandleHidden() {
-        guard isVisible, isCollapsed else { return }
+        // Last line of defence: a settle timer firing
+        // after the app left the foreground flips
+        // nothing and writes no persisted flag.
+        guard UIApplication.shared.applicationState == .active,
+              isVisible, isCollapsed else { return }
         let hidden = !shakeHandleHidden
         shakeHandleHidden = hidden
         shakeHapticGenerator.impactOccurred(intensity: 1.0)

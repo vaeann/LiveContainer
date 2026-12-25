@@ -1231,9 +1231,10 @@ extension View {
 /// one temp file; switching mirrors continues with a
 /// Range request from the byte offset (system resume
 /// data cannot cross URLs). Rotation triggers: connect
-/// failure / no bytes in 5s, mid-download drop, speed
-/// under 200 KB/s after the first 10s (at most two
-/// slow switches), or a non-zip head (fake file).
+/// failure / no bytes in 5s, 30s without new bytes,
+/// mid-download drop, or a
+/// non-zip head (fake file). Slow alone never rotates
+/// (Ann 2026-12-24).
 /// LiveContainer adaptation: bytes land directly in
 /// the destination file, so an interrupted download
 /// stays in the downloads library as a partial and a
@@ -1268,13 +1269,10 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
     private var offset: Int64 = 0
     private var total: Int64 = 0
     private var zipChecked = false
-    private var slowSwitches = 0
     private var directRetries = 0
     private var restartedForCandidate = false
     private var segmentStart = CFAbsoluteTimeGetCurrent()
     private var segmentStartOffset: Int64 = 0
-    /// (time, offset) samples for the rolling speed.
-    private var samples: [(CFAbsoluteTime, Int64)] = []
     /// Last time bytes actually arrived (30s stall rule).
     private var lastProgressTime = CFAbsoluteTimeGetCurrent()
     private var watchdog: Task<Void, Never>?
@@ -1327,7 +1325,9 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
                 finish(with: .failure(URLError(.cancelled)))
             } else {
                 startWatchdog()
-                startSegment()
+                if !lock.withLock({ paused }) {
+                    startSegment()
+                }
             }
         }
     }
@@ -1357,12 +1357,12 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             }
             taskToPause?.cancel()
         } else {
-            let shouldStart = lock.withLock { () -> Bool in
-                guard !cancelled, !finished, self.paused else { return false }
+            let action = lock.withLock { () -> Int in
+                guard !cancelled, !finished, self.paused else { return 0 }
                 self.paused = false
-                return task == nil
+                return task == nil ? 1 : 0
             }
-            if shouldStart {
+            if action == 1 {
                 startSegment()
             }
         }
@@ -1390,7 +1390,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             segmentStart = CFAbsoluteTimeGetCurrent()
             segmentStartOffset = offset
             lastProgressTime = segmentStart
-            samples = [(segmentStart, offset)]
             return true
         }
         if shouldRun {
@@ -1430,9 +1429,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             return false
         }
         NSLog("[GitHubProxy] switching (%@) to %@", reason, next.base ?? "direct")
-        if let base = next.base {
-            GitHubProxyManager.recordRotatedBase(base)
-        }
         startSegment()
         lock.withLock { switching = false }
         return true
@@ -1459,12 +1455,8 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
         lock.withLock {
             offset = 0
             zipChecked = false
-            // Speed samples must restart too, or the
-            // watchdog computes a negative speed after a
-            // Range-ignored 200 and rotates for "slow"
-            // (2026-12-23 audit).
+            // Segment state must restart too.
             segmentStartOffset = 0
-            samples = [(CFAbsoluteTimeGetCurrent(), 0)]
             try? fileHandle?.truncate(atOffset: 0)
             try? fileHandle?.seek(toOffset: 0)
         }
@@ -1498,32 +1490,19 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
     }
 
     private func watchdogTick() {
-        enum Action { case none, switchNoStart, switchSlow, switchStalled }
+        enum Action { case none, switchNoStart, switchStalled }
         let action = lock.withLock { () -> Action in
             guard !cancelled, !finished, !paused, task != nil else { return .none }
             let now = CFAbsoluteTimeGetCurrent()
             // 30s without a single new byte is a dead
-            // connection, not "slow": rotate without
-            // spending the slow-switch budget, direct
-            // included (2026-12-23 audit).
+            // connection, not "slow": rotate, direct
+            // included.
             if now - lastProgressTime >= 30 {
                 return .switchStalled
             }
             guard !isDirect else { return .none }
             if offset == segmentStartOffset, now - segmentStart >= 5 {
                 return .switchNoStart
-            }
-            if now - segmentStart >= 10, slowSwitches < 2 {
-                // Rolling 5-second speed.
-                let windowStart = now - 5
-                let base = samples.last(where: { $0.0 <= windowStart }) ?? samples.first
-                if let base {
-                    let speed = Double(offset - base.1) / max(now - base.0, 0.001)
-                    if speed < 200 * 1024 {
-                        slowSwitches += 1
-                        return .switchSlow
-                    }
-                }
             }
             return .none
         }
@@ -1532,10 +1511,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             break
         case .switchNoStart:
             if !switchCandidate(reason: "no bytes in 5s") {
-                finish(with: .failure(URLError(.timedOut)))
-            }
-        case .switchSlow:
-            if !switchCandidate(reason: "under 200 KB/s") {
                 finish(with: .failure(URLError(.timedOut)))
             }
         case .switchStalled:
@@ -1572,7 +1547,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             completionHandler(.cancel)
             let complete = lock.withLock { total > 0 && offset >= total }
             if complete {
-                if let base = current.base { GitHubProxyManager.recordRotatedBase(base) }
                 finish(with: .success(fileURL))
             } else if !restartedForCandidate {
                 lock.withLock { restartedForCandidate = true }
@@ -1707,10 +1681,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
             }
             offset += Int64(data.count)
             lastProgressTime = CFAbsoluteTimeGetCurrent()
-            samples.append((lastProgressTime, offset))
-            if samples.count > 30 {
-                samples.removeFirst(samples.count - 30)
-            }
             var fake = false
             if !zipChecked, offset >= 4 {
                 zipChecked = true
@@ -1809,7 +1779,6 @@ final class GitHubProxyDownload: NSObject, URLSessionDataDelegate, @unchecked Se
                 finish(with: .failure(URLError(.badServerResponse)))
             }
         } else {
-            if let base = current.base { GitHubProxyManager.recordRotatedBase(base) }
             finish(with: .success(fileURL))
         }
     }
