@@ -46,7 +46,21 @@ struct LCMultitaskSettingView: View {
     // Haptics (Ann 2026-12-15): on by default; off
     // silences every quick-switch tick.
     @AppStorage("LCQuickSwitchHaptics", store: LCUtils.appGroupUserDefault) var quickSwitchHaptics = true
+    // Dock icon long press (Ann 2026-12-26): the
+    // picked actions, comma-joined raw values; a
+    // missing key means all four. The picker page
+    // below edits it; the dock reads the same key.
+    @AppStorage(LCDockLongPressAction.defaultsKey, store: LCUtils.appGroupUserDefault) var dockLongPressActionsRaw: String = LCDockLongPressAction.defaultRawValue
     @State private var showBreathingColorPicker = false
+
+    /// The picked long-press actions as one line for
+    /// the settings row: their names joined, or the
+    /// "none" word when nothing is picked.
+    private var dockLongPressSummary: String {
+        let actions = LCDockLongPressAction.selected(from: dockLongPressActionsRaw)
+        guard !actions.isEmpty else { return "lc.common.none".loc }
+        return actions.map { $0.labelKey.loc }.joined(separator: "、")
+    }
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
     var body: some View {
@@ -220,6 +234,21 @@ struct LCMultitaskSettingView: View {
                 Toggle(isOn: $shakeToHideHandle) {
                     Text("lc.settings.shakeToHideHandle".loc)
                 }
+                // Dock icon long press (Ann 2026-12-26):
+                // one row into the multi-select page;
+                // the row's trailing text is the picked
+                // set, so the current behavior reads
+                // without opening the page.
+                NavigationLink {
+                    LCDockLongPressSettingView(actionsRaw: $dockLongPressActionsRaw)
+                } label: {
+                    HStack {
+                        Text("lc.settings.dockLongPress".loc)
+                        Spacer()
+                        Text(dockLongPressSummary)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
 
             // The tutorial entries (Ann 2026-11-27): the
@@ -350,5 +379,53 @@ private struct LCBreathingLightColorCard: View {
                 .font(.system(size: 11, weight: selected ? .semibold : .regular))
                 .foregroundColor(selected ? .primary : .secondary)
         }
+    }
+}
+
+/// The dock icon long-press picker (Ann 2026-12-26):
+/// one toggle per action, icon + name like the menu
+/// rows themselves. Any subset may be picked,
+/// including none; the footer says what each count
+/// does on the long press. Writes go straight to the
+/// shared defaults key the dock reads, so the next
+/// long press already follows the new set.
+private struct LCDockLongPressSettingView: View {
+    @Binding var actionsRaw: String
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(LCDockLongPressAction.allCases, id: \.rawValue) { action in
+                    Toggle(isOn: binding(for: action)) {
+                        Label(action.labelKey.loc, systemImage: action.systemImage)
+                    }
+                }
+            } footer: {
+                Text("lc.settings.dockLongPress.footer".loc)
+            }
+        }
+        .navigationTitle("lc.settings.dockLongPress".loc)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func binding(for action: LCDockLongPressAction) -> Binding<Bool> {
+        Binding(
+            get: { LCDockLongPressAction.selected(from: actionsRaw).contains(action) },
+            set: { picked in
+                var actions = LCDockLongPressAction.selected(from: actionsRaw)
+                if picked {
+                    if !actions.contains(action) { actions.append(action) }
+                } else {
+                    actions.removeAll { $0 == action }
+                }
+                // Stored in declaration order, so the
+                // menu order never depends on the order
+                // the toggles were flipped.
+                actionsRaw = LCDockLongPressAction.allCases
+                    .filter { actions.contains($0) }
+                    .map(\.rawValue)
+                    .joined(separator: ",")
+            }
+        )
     }
 }

@@ -20286,6 +20286,75 @@
         }
       }
     },
+    "lc.multitask.dockLongPress.maximize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximize"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大化"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大化"
+          }
+        }
+      }
+    },
+    "lc.multitask.dockLongPress.pip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture in Picture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画中画"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "畫中畫"
+          }
+        }
+      }
+    },
+    "lc.multitask.dockLongPress.windowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窗口化"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "視窗化"
+          }
+        }
+      }
+    },
     "lc.multitask.enablePip" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20738,19 +20807,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to switch to that app. Long press to close it."
+            "value" : "Tap to switch to that app. Tap the red X to close it; long press for the actions picked in Settings."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按切换到该 App；长按关闭该 App"
+            "value" : "点按切换到该 App；点红色叉关闭；长按执行设置里选的功能"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點按切換到該 App；長按關閉該 App"
+            "value" : "點按切換到該 App；點紅色叉關閉；長按執行設定裡選的功能"
           }
         }
       }
@@ -23837,19 +23906,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Floating dock gestures: tap the handle to expand the dock, long-press the handle to jump back to the previous app, drag the handle to move it freely — it snaps to the nearest screen edge on release. When expanded, tap an icon to switch apps (the current app's icon: double-tap to toggle maximized), long-press an icon to close that app, tap the home button to go to the home screen, long-press the home button to close all apps, tap outside the dock to collapse it back to the handle."
+            "value" : "Floating dock gestures: tap the handle to expand the dock, long-press the handle to jump back to the previous app, drag the handle to move it freely — it snaps to the nearest screen edge on release. When expanded, tap an icon to switch apps (the current app's icon: double-tap to toggle maximized), tap an icon's red X to close that app, long-press an icon for the actions picked in Settings, tap the home button to go to the home screen, long-press the home button to close all apps, tap outside the dock to collapse it back to the handle."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "悬浮坞手势：点按把手展开悬浮坞，长按把手切回上一个 App，拖动把手可自由移动，松手吸到最近的屏幕边缘；展开后点按图标切换 App（当前 App 的图标双击切换最大化），长按图标关闭该 App，点按主页按钮回主屏幕，长按主页按钮关闭全部 App，点坞外区域收起为把手。"
+            "value" : "悬浮坞手势：点按把手展开悬浮坞，长按把手切回上一个 App，拖动把手可自由移动，松手吸到最近的屏幕边缘；展开后点按图标切换 App（当前 App 的图标双击切换最大化），点图标上的红色叉关闭该 App，长按图标执行设置里选的功能，点按主页按钮回主屏幕，长按主页按钮关闭全部 App，点坞外区域收起为把手。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "懸浮塢手勢：點按把手展開懸浮塢，長按把手切回上一個 App，拖動把手可自由移動，鬆手吸到最近的螢幕邊緣；展開後點按圖示切換 App（目前 App 的圖示雙擊切換最大化），長按圖示關閉該 App，點按主頁按鈕回主畫面，長按主頁按鈕關閉全部 App，點塢外區域收起為把手。"
+            "value" : "懸浮塢手勢：點按把手展開懸浮塢，長按把手切回上一個 App，拖動把手可自由移動，鬆手吸到最近的螢幕邊緣；展開後點按圖示切換 App（目前 App 的圖示雙擊切換最大化），點圖示上的紅色叉關閉該 App，長按圖示執行設定裡選的功能，點按主頁按鈕回主畫面，長按主頁按鈕關閉全部 App，點塢外區域收起為把手。"
           }
         }
       }
@@ -23942,6 +24011,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一起彈出"
+          }
+        }
+      }
+    },
+    "lc.settings.dockLongPress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock Icon Long Press"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务栏图标长按"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任務欄圖標長按"
+          }
+        }
+      }
+    },
+    "lc.settings.dockLongPress.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick what a long press on a dock icon does. One picked action runs at once; two or more pop a menu to choose from; none picked means the long press does nothing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择长按任务栏图标时执行的功能。只选一个，长按直接执行；选多个，长按弹出菜单再选；一个都不选，长按无动作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇長按任務欄圖標時執行的功能。只選一個，長按直接執行；選多個，長按彈出選單再選；一個都不選，長按無動作。"
           }
         }
       }

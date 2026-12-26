@@ -254,6 +254,21 @@ private struct LCGuideFigure: View {
                     .stroke(current ? Color.accentColor : Color(uiColor: .separator),
                             lineWidth: current ? 4 * s : 1)
             )
+            // The red X badge (Ann 2026-12-26), at the
+            // dock's own size and placement: diameter
+            // 0.4 of the icon, center a quarter of it
+            // inside the top-right corner.
+            .overlay(alignment: .topTrailing) {
+                ZStack {
+                    Circle()
+                        .fill(Color.red)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 54 * 0.4 * 0.5 * s, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 54 * 0.4 * s, height: 54 * 0.4 * s)
+                .offset(x: 54 * 0.4 * 0.25 * s, y: -54 * 0.4 * 0.25 * s)
+            }
     }
 
     /// The corner-gesture window: large but not full
