@@ -137,15 +137,59 @@ class AppInfoProvider {
 /// one of these. The picked set is stored as the
 /// comma-joined raw values under
 /// LCDockIconLongPressActions in the app-group
-/// defaults; a missing key means all four (the
+/// defaults; a missing key means all five (the
 /// out-of-box behavior), an empty string means none.
+/// 最小化 arrived after the other four (Ann
+/// 2026-12-26): a set stored before it existed cannot
+/// contain it, so the first launch with it adds it
+/// once — see migrateMinimizeIfNeeded.
 enum LCDockLongPressAction: String, CaseIterable {
-    case pip, maximize, windowed, settings
+    case pip, maximize, windowed, minimize, settings
 
     static let defaultsKey = "LCDockIconLongPressActions"
+    static let minimizeMigrationKey = "LCDockIconLongPressMinimizeMigrated"
 
     static var defaultRawValue: String {
-        allCases.map(\.rawValue).joined(separator: ",")
+        storedRawValue(for: allCases)
+    }
+
+    /// The stored form of a picked set: raw values in
+    /// declaration order, so the menu order never
+    /// depends on the order the toggles were flipped.
+    static func storedRawValue(for actions: [LCDockLongPressAction]) -> String {
+        allCases.filter { actions.contains($0) }
+            .map(\.rawValue)
+            .joined(separator: ",")
+    }
+
+    /// One-time migration for 最小化 (Ann 2026-12-26):
+    /// a set picked before 最小化 existed is a choice
+    /// among four, not a choice against 最小化, so it
+    /// gains 最小化 once, the way a missing key
+    /// already defaults to all five. The marker is
+    /// what makes it once: after it, turning 最小化
+    /// off in Settings stores a set without it and
+    /// that choice stands. A missing key is left
+    /// missing (all five by default, nothing to add);
+    /// a set already holding 最小化 is left as-is.
+    /// The set is written before the marker, so dying
+    /// between the two just re-runs this and finds
+    /// 最小化 already there. Runs at launch, before
+    /// Settings can show the unmigrated set, and
+    /// again from selected() so the dock never reads
+    /// one either; after the marker both are a single
+    /// defaults read.
+    static func migrateMinimizeIfNeeded() {
+        let defaults = LCUtils.appGroupUserDefault
+        guard !defaults.bool(forKey: minimizeMigrationKey) else { return }
+        if let raw = defaults.string(forKey: defaultsKey) {
+            var actions = selected(from: raw)
+            if !actions.contains(.minimize) {
+                actions.append(.minimize)
+                defaults.set(storedRawValue(for: actions), forKey: defaultsKey)
+            }
+        }
+        defaults.set(true, forKey: minimizeMigrationKey)
     }
 
     /// The picked actions, in declaration order (the
@@ -157,6 +201,7 @@ enum LCDockLongPressAction: String, CaseIterable {
     }
 
     static func selected() -> [LCDockLongPressAction] {
+        migrateMinimizeIfNeeded()
         let raw = LCUtils.appGroupUserDefault.string(forKey: defaultsKey) ?? defaultRawValue
         return selected(from: raw)
     }
@@ -166,6 +211,7 @@ enum LCDockLongPressAction: String, CaseIterable {
         case .pip: return "lc.multitask.dockLongPress.pip"
         case .maximize: return "lc.multitask.dockLongPress.maximize"
         case .windowed: return "lc.multitask.dockLongPress.windowed"
+        case .minimize: return "lc.multitask.dockLongPress.minimize"
         case .settings: return "lc.tabView.settings"
         }
     }
@@ -175,6 +221,7 @@ enum LCDockLongPressAction: String, CaseIterable {
         case .pip: return "pip.enter"
         case .maximize: return "arrow.up.left.and.arrow.down.right"
         case .windowed: return "arrow.down.right.and.arrow.up.left"
+        case .minimize: return "minus.circle"
         case .settings: return "gear"
         }
     }
@@ -2170,49 +2217,62 @@ enum LCDockLongPressAction: String, CaseIterable {
 
     @objc public func hideDockToSide() {
         DispatchQueue.main.async {
-            // Collapsing IS hiding (Ann 2026-11-25, later):
-            // the handle is the dock's only collapsed form.
-            // The motion is the expand's slide run backwards
-            // (Ann 2026-12-01): the formed dock travels out
-            // past its edge as one piece on the slide spring,
-            // and only once it is off screen do the flags
-            // flip and the frame settle into the hidden
-            // parked frame the handle sync hangs off.
-            if self.slideOutInFlight { return }
-            guard let view = self.hostingController?.view else {
-                self.isCollapsed = true
-                self.isDockHidden = true
-                self.syncTapOutsideScrim()
-                return
-            }
-            self.slideOutInFlight = true
-            // The scrims start fading now, with the slide
-            // (Ann 2026-12-05) — see syncTapOutsideScrim.
-            self.syncTapOutsideScrim()
-            let outFrame = view.frame.offsetBy(dx: self.slideOutwardOffset(for: view.frame), dy: 0)
-            // The handle crossfades in inside the same
-            // animation (Ann 2026-12-01, restored 2026-12-05
-            // after she tested the instant swap in 336):
-            // planted up front, it reaches full strength
-            // exactly as the dock leaves. The split she
-            // settled on: the handle's APPEARANCE fades,
-            // its DISAPPEARANCE (pull, expand) stays instant.
-            let handle = self.plantHiddenHandleForSlideOut(currentFrame: view.frame, isOnRightSide: self.slideOutwardOffset(for: view.frame) > 0)
-            UIView.animate(
-                withDuration: Constants.slideAnimationDuration,
-                delay: 0,
-                usingSpringWithDamping: Constants.slideSpringDamping,
-                initialSpringVelocity: Constants.slideSpringVelocity,
-                options: [.beginFromCurrentState, .curveEaseOut]
-            ) {
-                view.frame = outFrame
-                handle?.alpha = 0.85
-            } completion: { _ in
-                self.slideOutInFlight = false
-                self.isCollapsed = true
-                self.isDockHidden = true
-                self.updateDockFrame(animated: false)
-            }
+            self.beginHideDockToSide()
+        }
+    }
+
+    /// Start the slide-out now, on the main thread:
+    /// slideOutInFlight is up and the handle is planted
+    /// before this returns. hideDockToSide defers to
+    /// the next runloop turn, which is fine for a plain
+    /// collapse; a long-press minimize starts it
+    /// directly instead, so the window's shrink and
+    /// the dock's slide leave together and dockHomeRect
+    /// already aims at the parked square (see
+    /// performDockLongPressAction).
+    private func beginHideDockToSide() {
+        // Collapsing IS hiding (Ann 2026-11-25, later):
+        // the handle is the dock's only collapsed form.
+        // The motion is the expand's slide run backwards
+        // (Ann 2026-12-01): the formed dock travels out
+        // past its edge as one piece on the slide spring,
+        // and only once it is off screen do the flags
+        // flip and the frame settle into the hidden
+        // parked frame the handle sync hangs off.
+        if slideOutInFlight { return }
+        guard let view = hostingController?.view else {
+            isCollapsed = true
+            isDockHidden = true
+            syncTapOutsideScrim()
+            return
+        }
+        slideOutInFlight = true
+        // The scrims start fading now, with the slide
+        // (Ann 2026-12-05) — see syncTapOutsideScrim.
+        syncTapOutsideScrim()
+        let outFrame = view.frame.offsetBy(dx: slideOutwardOffset(for: view.frame), dy: 0)
+        // The handle crossfades in inside the same
+        // animation (Ann 2026-12-01, restored 2026-12-05
+        // after she tested the instant swap in 336):
+        // planted up front, it reaches full strength
+        // exactly as the dock leaves. The split she
+        // settled on: the handle's APPEARANCE fades,
+        // its DISAPPEARANCE (pull, expand) stays instant.
+        let handle = plantHiddenHandleForSlideOut(currentFrame: view.frame, isOnRightSide: slideOutwardOffset(for: view.frame) > 0)
+        UIView.animate(
+            withDuration: Constants.slideAnimationDuration,
+            delay: 0,
+            usingSpringWithDamping: Constants.slideSpringDamping,
+            initialSpringVelocity: Constants.slideSpringVelocity,
+            options: [.beginFromCurrentState, .curveEaseOut]
+        ) {
+            view.frame = outFrame
+            handle?.alpha = 0.85
+        } completion: { _ in
+            self.slideOutInFlight = false
+            self.isCollapsed = true
+            self.isDockHidden = true
+            self.updateDockFrame(animated: false)
         }
     }
 
@@ -2316,7 +2376,6 @@ enum LCDockLongPressAction: String, CaseIterable {
             view.transform = .identity
             let origFrame = view.frame
             let origCornerRadius = view.layer.cornerRadius
-            let pipManager = PiPManager.shared!
             // iOS 式入场（Ann 2026-11-23 定）：窗口从一个方框里长
             // 出来——起点的位置和大小与方框一致、圆角先取图标圆
             // 角，弹簧放大到最终帧的同时把圆角收回窗口自己的。
@@ -2328,7 +2387,14 @@ enum LCDockLongPressAction: String, CaseIterable {
             let dockRect = dockHomeRect()
             let effectiveRect = sourceRect ?? (dockRect == .zero ? nil : dockRect)
             var zoomsFromRect = false
-            if let decoratedVC = view._viewDelegate(), pipManager.isPiP(withDecoratedVC: decoratedVC) {
+            // existingShared, not shared: bringing a
+            // window to the front only needs to stop PiP
+            // if one is running, and no instance means
+            // none is — creating one here would activate
+            // the audio session for nothing.
+            if let decoratedVC = view._viewDelegate(),
+               let pipManager = PiPManager.existingShared,
+               pipManager.isPiP(withDecoratedVC: decoratedVC) {
                 pipManager.stopPiP()
             } else if let effectiveRect, let superview = view.superview {
                 zoomsFromRect = true
@@ -2439,17 +2505,36 @@ enum LCDockLongPressAction: String, CaseIterable {
     /// the iOS-style entrance and shrinks into the dock), and where
     /// a window with no icon source — a previous-app jump, a
     /// model-level launch — grows out of.
-    /// Collapsed, that square IS the dock's frame. Expanded, aim
-    /// at the square at the capsule's center — where the collapsed
-    /// dock sits. Zero when the dock isn't up, so minimize
-    /// falls back to the old shrink-in-place animation.
+    /// Collapsed, that square IS the dock's frame: parked
+    /// past its edge, where the handle sits. Expanded and
+    /// staying, aim at the square at the capsule's center.
+    /// Expanded but already sliding out, the capsule's
+    /// center is where the dock WAS: a window shrinking
+    /// there while the dock leaves sideways flies against
+    /// the slide (Ann 2026-12-26, long-press minimize), so
+    /// aim at the parked square the slide is heading to —
+    /// the same square the collapsed frame settles into,
+    /// from the same target calculations. Zero when the
+    /// dock isn't up, so minimize falls back to the old
+    /// shrink-in-place animation.
     @objc func dockHomeRect() -> CGRect {
-        guard isVisible, let dockView = hostingController?.view, keyWindow != nil else {
+        guard isVisible, let dockView = hostingController?.view, let keyWindow else {
             return .zero
         }
         let frame = dockView.frame
         if isCollapsed {
             return frame
+        }
+        if slideOutInFlight {
+            let side = frame.width
+            let screenBounds = keyWindow.bounds
+            let x = calculateTargetX(isDockHidden: true,
+                                     isOnRightSide: frame.midX > screenBounds.width / 2,
+                                     dockWidth: side,
+                                     screenWidth: screenBounds.width)
+            let y = calculateTargetY(for: frame, dockHeight: side,
+                                     screenHeight: screenBounds.height)
+            return CGRect(x: x, y: y, width: side, height: side)
         }
         let side = min(frame.width, frame.height)
         return CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
@@ -2565,40 +2650,103 @@ enum LCDockLongPressAction: String, CaseIterable {
         vc.maximizeWindow()
     }
 
+    /// The picked long-press actions that still make
+    /// sense for this app's window right now (Ann
+    /// 2026-12-26): the state the window is already in
+    /// is not offered — a maximized window gets no
+    /// 最大化， a windowed one no 窗口化， a PiP one no
+    /// 画中画 (and no 最小化 either: its window is
+    /// already hidden behind the PiP, so minimizing
+    /// would do nothing), a minimized one no 最小化.
+    /// 最大化/窗口化 judge by the window's own
+    /// maximized flag even while it is minimized or in
+    /// PiP, so the other one stays on offer and
+    /// brings the window back in that shape. 设置 is
+    /// always offered. An app whose window cannot be
+    /// found keeps the picked set as-is; performing
+    /// still guards on the window existing.
+    func availableDockLongPressActions(uuid: String) -> [LCDockLongPressAction] {
+        let picked = LCDockLongPressAction.selected()
+        guard let app = apps.first(where: { $0.appUUID == uuid }),
+              let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else {
+            return picked
+        }
+        // existingShared, not shared: this runs on
+        // every long press just to read the state, and
+        // creating the manager activates the audio
+        // session, which can interrupt music. No
+        // instance means nothing is in PiP.
+        let inPiP = PiPManager.existingShared?.isPiP(withVC: vc.appSceneVC) ?? false
+        let isMinimized = app.view.map { $0.isHidden || $0.alpha < 0.1 } ?? false
+        return picked.filter { action in
+            switch action {
+            case .pip:
+                return !inPiP
+            case .maximize:
+                return !vc.isMaximized
+            case .windowed:
+                return vc.isMaximized
+            case .minimize:
+                return !isMinimized && !inPiP
+            case .settings:
+                return true
+            }
+        }
+    }
+
     /// Run one dock-icon long-press action (Ann
     /// 2026-12-26) on the app with this data UUID.
     /// Every action collapses the dock first — its job
     /// is done once the action is chosen, the same as
-    /// tapping an icon to switch.
+    /// tapping an icon to switch. The action is
+    /// re-checked against the window's current state:
+    /// a menu left open while the state changed under
+    /// it must not run the now-current state.
+    /// Minimize is the one action that reads the dock's
+    /// rect as it starts (minimizeWindow flies to
+    /// dockHomeRect), so its collapse begins
+    /// synchronously: the slide is in flight before the
+    /// shrink aims, both leave toward the same edge,
+    /// and neither waits for the other. The other
+    /// actions keep the deferred toggle — nothing in
+    /// them reads the dock's frame.
     func performDockLongPressAction(_ action: LCDockLongPressAction, uuid: String) {
-        guard let app = apps.first(where: { $0.appUUID == uuid }) else { return }
+        guard let app = apps.first(where: { $0.appUUID == uuid }),
+              availableDockLongPressActions(uuid: uuid).contains(action) else { return }
         if !isCollapsed {
-            toggleDockCollapse()
+            if action == .minimize {
+                beginHideDockToSide()
+            } else {
+                toggleDockCollapse()
+            }
         }
         switch action {
         case .pip:
-            togglePiP(app: app)
+            startPiP(app: app)
         case .maximize:
             setMaximized(app: app, maximized: true)
         case .windowed:
             setMaximized(app: app, maximized: false)
+        case .minimize:
+            minimize(app: app)
         case .settings:
             openAppSettings(app: app)
         }
     }
 
-    /// PiP on/off for one dock app, through the same
-    /// PiPManager calls as the window bar's menu. A
-    /// minimized window is brought to the front first:
-    /// PiP's content source is the window's own view,
-    /// and a hidden view gives it nothing to show.
-    private func togglePiP(app: DockAppModel) {
+    /// Start PiP for one dock app, through the same
+    /// PiPManager call as the window bar's menu. Only
+    /// starting: while PiP is already up the action
+    /// is not offered at all (see
+    /// availableDockLongPressActions), so a long press
+    /// never stops PiP. A minimized window is brought
+    /// to the front first: PiP's content source is
+    /// the window's own view, and a hidden view gives
+    /// it nothing to show.
+    private func startPiP(app: DockAppModel) {
         guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return }
         let pipManager = PiPManager.shared!
-        if pipManager.isPiP(withVC: vc.appSceneVC) {
-            pipManager.stopPiP()
-            return
-        }
+        guard !pipManager.isPiP(withVC: vc.appSceneVC) else { return }
         let start = { pipManager.startPiP(withVC: vc.appSceneVC) }
         if let view = app.view, view.isHidden || view.alpha < 0.1 {
             _ = bringMultitaskViewToFront(uuid: app.appUUID)
@@ -2633,6 +2781,23 @@ enum LCDockLongPressAction: String, CaseIterable {
         } else {
             vc.maximizeWindow()
         }
+    }
+
+    /// Minimize one dock app, through the window's
+    /// own minimizeWindow — the yellow traffic
+    /// light's action, shrinking into the dock. An
+    /// already-minimized or PiP window is left alone
+    /// (the action is not offered then; this guards a
+    /// stale menu). In-flight window animations are
+    /// dropped first, the same as minimizeAllWindows,
+    /// so a bring-to-front zoom cannot fight the
+    /// shrink.
+    private func minimize(app: DockAppModel) {
+        guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+              let view = app.view, !view.isHidden, view.alpha >= 0.1,
+              !(PiPManager.existingShared?.isPiP(withVC: vc.appSceneVC) ?? false) else { return }
+        view.layer.removeAllAnimations()
+        vc.minimizeWindow()
     }
 
     /// The app page's own settings (Ann 2026-12-26:
@@ -3469,6 +3634,22 @@ class IconCacheManager {
 /// ported from Weizhu's running light (FMMakeRunningLight): a solid
 /// core over a soft halo whose opacity pulses 0.18 -> 0.78 over
 /// 1.85s.
+/// The front marker's geometry, shared by the marker
+/// itself, its placement on the icon, and the
+/// long-press preview snapshot (DockIconTouchView
+/// draws the same dot into the lifted preview, so
+/// the front app keeps its dot while its menu is
+/// up): the halo's frame sits in the icon's
+/// bottom-trailing corner, pushed cornerOffset
+/// past it. Kept off FrontAppMarkerView so the
+/// snapshot code, which carries no iOS 16
+/// annotation, can read it.
+private enum FrontAppMarkerGeometry {
+    static let haloDiameter: CGFloat = 13
+    static let coreDiameter: CGFloat = 8
+    static let cornerOffset: CGFloat = 3
+}
+
 @available(iOS 16.0, *)
 private struct FrontAppMarkerView: View {
     @State private var breathing = false
@@ -3477,12 +3658,14 @@ private struct FrontAppMarkerView: View {
         ZStack {
             Circle()
                 .fill(Color.green)
-                .frame(width: 13, height: 13)
+                .frame(width: FrontAppMarkerGeometry.haloDiameter,
+                       height: FrontAppMarkerGeometry.haloDiameter)
                 .blur(radius: 2)
                 .opacity(breathing ? 0.78 : 0.18)
             Circle()
                 .fill(Color.green)
-                .frame(width: 8, height: 8)
+                .frame(width: FrontAppMarkerGeometry.coreDiameter,
+                       height: FrontAppMarkerGeometry.coreDiameter)
                 .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1))
         }
         .animation(.easeInOut(duration: 1.85).repeatForever(autoreverses: true), value: breathing)
@@ -3501,6 +3684,20 @@ struct AppIconView: View {
     /// menu interaction cancelled cannot leave it stale
     /// and eat the next tap.
     @State private var longPressTriggered = false
+    /// The context menu's lifted preview is on screen.
+    /// That preview is a separately drawn snapshot
+    /// (the touch view itself is clear), so unlike
+    /// the app grid — where UIKit lifts the real
+    /// view — the SwiftUI icon, its red X and the
+    /// front app's green dot stay visible underneath
+    /// it: two icons, two red X, the original peeking
+    /// out behind the lifted one (Ann 2026-12-26
+    /// screenshot). Hide the original while the
+    /// preview is up — the snapshot draws all three,
+    /// dot included, so nothing is lost; the touch
+    /// observer itself stays visible, or UIKit
+    /// would take the interaction away with it.
+    @State private var isMenuPreviewLifted = false
     /// 上次点当前 App 图标的时间：双击切最大化靠它判定（单击
     /// 不做任何事，见 handleFrontAppTap）。
     @State private var lastFrontTapTime: Date?
@@ -3521,31 +3718,38 @@ struct AppIconView: View {
         min(max(iconSize * 0.4, 18), 34)
     }
 
-    /// Long press on the icon (Ann 2026-12-26): with
-    /// exactly one picked action it runs at once; with
-    /// two or more the touch view's context menu pops
-    /// instead (see longPressMenu) and this does
-    /// nothing; with none picked, nothing happens.
+    /// Long press on the icon (Ann 2026-12-26): the
+    /// picked actions are first filtered by the
+    /// window's current state (see
+    /// availableDockLongPressActions) — exactly one
+    /// left runs at once, two or more pop the touch
+    /// view's context menu instead (see
+    /// longPressMenu) and this does nothing, none
+    /// left (nothing picked, or the only pick is the
+    /// state the window is already in) does nothing.
     private func handleLongPress() {
-        // Whatever the picked count, this touch is a
+        // Whatever the action count, this touch is a
         // long press now: its release must not switch
-        // apps, even when no action is picked and
-        // nothing else happens.
+        // apps, even when no action runs and nothing
+        // else happens.
         longPressTriggered = true
-        let actions = LCDockLongPressAction.selected()
+        let actions = dockManager.availableDockLongPressActions(uuid: app.appUUID)
         guard actions.count == 1, let action = actions.first else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         dockManager.performDockLongPressAction(action, uuid: app.appUUID)
     }
 
-    /// The long-press menu for two or more picked
-    /// actions: icon + name per row, the same UIMenu
+    /// The long-press menu for two or more available
+    /// actions (picked, minus the window's current
+    /// state): icon + name per row, the same UIMenu
     /// form as the app page's long-press menu. Nil
-    /// when fewer than two are picked — the context
-    /// menu interaction then stays out of the way and
-    /// handleLongPress owns the gesture.
+    /// when fewer than two are available — the
+    /// context menu interaction then stays out of the
+    /// way and handleLongPress owns the gesture (one
+    /// available action runs directly, none does
+    /// nothing).
     private func longPressMenu() -> UIMenu? {
-        let actions = LCDockLongPressAction.selected()
+        let actions = dockManager.availableDockLongPressActions(uuid: app.appUUID)
         guard actions.count > 1 else { return nil }
         return UIMenu(children: actions.map { action in
             UIAction(title: action.labelKey.loc,
@@ -3567,10 +3771,12 @@ struct AppIconView: View {
             }
         }
         .frame(width: iconSize, height: iconSize)
+        .opacity(isMenuPreviewLifted ? 0 : 1)
         .overlay {
             DockIconTouchObserver(
                 badgeSize: badgeSize,
                 previewImage: appIcon,
+                isFrontApp: dockManager.frontAppUUID == app.appUUID,
                 onBegan: {
                     // A new touch: any long-press flag
                     // still set is stale from the last
@@ -3636,6 +3842,19 @@ struct AppIconView: View {
                 onMenuWillDisplay: {
                     longPressTriggered = true
                     isPressed = false
+                },
+                onPreviewWillLift: {
+                    // The lift starts before the menu
+                    // displays; hiding here, not in
+                    // onMenuWillDisplay, keeps the
+                    // original from showing through
+                    // the lift animation.
+                    longPressTriggered = true
+                    isPressed = false
+                    isMenuPreviewLifted = true
+                },
+                onMenuWillEnd: {
+                    isMenuPreviewLifted = false
                 }
             )
         }
@@ -3655,19 +3874,28 @@ struct AppIconView: View {
                 _ = MultitaskManager.terminateApp(container: app.appUUID)
             }
             .offset(x: badgeSize * 0.25, y: -badgeSize * 0.25)
+            .opacity(isMenuPreviewLifted ? 0 : 1)
         }
         .overlay(alignment: .bottomTrailing) {
             if dockManager.frontAppUUID == app.appUUID {
                 FrontAppMarkerView()
-                    .offset(x: 3, y: 3)
+                    .offset(x: FrontAppMarkerGeometry.cornerOffset,
+                            y: FrontAppMarkerGeometry.cornerOffset)
+                    .opacity(isMenuPreviewLifted ? 0 : 1)
             }
         }
-        .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 3)
+        .shadow(color: .black.opacity(isMenuPreviewLifted ? 0 : 0.3), radius: 4, x: 0, y: 3)
         .scaleEffect(isPressed ? 1.15 : 1.0)
         .animation(.easeInOut(duration: 0.1), value: isPressed)
         .animation(.easeInOut(duration: MultitaskDockManager.Constants.standardAnimationDuration), value: dockManager.settingsChanged)
         .onAppear {
             loadAppIcon()
+        }
+        .onDisappear {
+            // Never come back still hidden if the dock
+            // went away mid-menu and willEnd's
+            // completion never landed.
+            isMenuPreviewLifted = false
         }
         .contentShape(Rectangle())
     }
@@ -3743,7 +3971,7 @@ struct AppIconView: View {
 /// it began. The menu itself is a context-menu interaction, the
 /// same UIMenu form as the app page's long-press menu; it only
 /// answers when the menu provider returns a menu (two or more
-/// picked actions), otherwise the long-press recognizer owns
+/// available actions), otherwise the long-press recognizer owns
 /// the gesture. Neither recognizer cancels the view's touches,
 /// so the press tracking above keeps seeing the whole touch and
 /// the release can be told apart from a tap by the long-press
@@ -3758,6 +3986,12 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
     var onLongPress: (() -> Void)?
     var menuProvider: (() -> UIMenu?)?
     var onMenuWillDisplay: (() -> Void)?
+    /// The lifted preview is about to show / the menu
+    /// interaction has ended, so the SwiftUI icon
+    /// underneath can hide / come back (see
+    /// AppIconView.isMenuPreviewLifted).
+    var onPreviewWillLift: (() -> Void)?
+    var onMenuWillEnd: (() -> Void)?
     /// The red X badge's diameter, for keeping long
     /// presses that start on the badge out of the
     /// icon's long press. The badge's center sits a
@@ -3768,6 +4002,11 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
     /// this view itself is clear, so the default
     /// preview would lift a blank square.
     var previewImage: UIImage?
+    /// This app is the one in front, so its icon
+    /// carries the breathing green dot and the
+    /// lifted preview must draw it too (the original
+    /// dot hides with the original icon).
+    var isFrontApp = false
     private var startLocation: CGPoint = .zero
 
     override init(frame: CGRect) {
@@ -3811,7 +4050,14 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        targetedPreview()
+        // Only hide the original when a preview
+        // actually lifts; with no preview (icon not
+        // loaded yet) the original is all there is.
+        let preview = targetedPreview()
+        if preview != nil {
+            onPreviewWillLift?()
+        }
+        return preview
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
@@ -3819,13 +4065,36 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
         targetedPreview()
     }
 
-    /// The lifted preview: the icon with its red X,
-    /// drawn into a snapshot (this view itself is
-    /// clear, and the badge is a SwiftUI overlay, so
-    /// neither is in any snapshot UIKit could take).
-    /// The canvas grows by the badge's overhang on
-    /// every side so the badge's protruding quarter
-    /// is in the picture; the target centers it back
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                willEndFor configuration: UIContextMenuConfiguration,
+                                animator: UIContextMenuInteractionAnimating?) {
+        // Bring the original back only once the
+        // dismiss animation has landed the preview
+        // on it; restoring at willEnd would show
+        // both icons again for the whole landing.
+        if let animator {
+            animator.addCompletion { [weak self] in
+                self?.onMenuWillEnd?()
+            }
+        } else {
+            onMenuWillEnd?()
+        }
+    }
+
+    /// The lifted preview: the icon with its red X —
+    /// and, on the front app, its green dot — drawn
+    /// into a snapshot (this view itself is clear,
+    /// and the badge and dot are SwiftUI overlays, so
+    /// none of it is in any snapshot UIKit could
+    /// take; the originals hide while the preview is
+    /// up, so whatever the snapshot leaves out is
+    /// gone for the whole menu). The canvas grows by
+    /// the badge's overhang on every side so the
+    /// badge's protruding quarter is in the picture;
+    /// the dot reaches cornerOffset past the icon's
+    /// corner, inside that same overhang (the badge
+    /// is at least 18 across, so the overhang is at
+    /// least 4.5). The target centers the canvas back
     /// on the icon. The container must be in a window
     /// or UIKit throws (the grid card's lesson).
     private func targetedPreview() -> UITargetedPreview? {
@@ -3841,6 +4110,21 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
         let badgeRect = CGRect(x: badgeCenter.x - badgeSize / 2,
                                y: badgeCenter.y - badgeSize / 2,
                                width: badgeSize, height: badgeSize)
+        // The front dot, where FrontAppMarkerView sits
+        // on the icon: halo frame in the
+        // bottom-trailing corner, pushed cornerOffset
+        // past it, core centered on the halo.
+        let haloDiameter = FrontAppMarkerGeometry.haloDiameter
+        let coreDiameter = FrontAppMarkerGeometry.coreDiameter
+        let markerCenter = CGPoint(
+            x: bounds.width - haloDiameter / 2 + FrontAppMarkerGeometry.cornerOffset,
+            y: bounds.height - haloDiameter / 2 + FrontAppMarkerGeometry.cornerOffset)
+        let haloRect = CGRect(x: markerCenter.x - haloDiameter / 2,
+                              y: markerCenter.y - haloDiameter / 2,
+                              width: haloDiameter, height: haloDiameter)
+        let coreRect = CGRect(x: markerCenter.x - coreDiameter / 2,
+                              y: markerCenter.y - coreDiameter / 2,
+                              width: coreDiameter, height: coreDiameter)
         let renderer = UIGraphicsImageRenderer(bounds: canvas)
         let snapshot = renderer.image { context in
             let cg = context.cgContext
@@ -3863,6 +4147,42 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
             xPath.lineCapStyle = .round
             UIColor.white.setStroke()
             xPath.stroke()
+            if isFrontApp {
+                // The front app's green dot, in the
+                // marker's own geometry and colors
+                // (systemGreen is Color.green). The
+                // halo cannot breathe in a snapshot:
+                // it is drawn soft-edged at the
+                // breathing range's midpoint, the
+                // blurred disc's still equivalent.
+                // The core and its white ring are
+                // exact.
+                cg.saveGState()
+                cg.addEllipse(in: haloRect)
+                cg.clip()
+                let haloAlpha: CGFloat = (0.18 + 0.78) / 2
+                let haloColors = [
+                    UIColor.systemGreen.withAlphaComponent(haloAlpha).cgColor,
+                    UIColor.systemGreen.withAlphaComponent(haloAlpha).cgColor,
+                    UIColor.systemGreen.withAlphaComponent(0).cgColor,
+                ] as CFArray
+                let haloLocations: [CGFloat] = [0, 0.7, 1]
+                if let halo = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: haloColors,
+                                         locations: haloLocations) {
+                    cg.drawRadialGradient(halo,
+                                          startCenter: markerCenter, startRadius: 0,
+                                          endCenter: markerCenter, endRadius: haloDiameter / 2,
+                                          options: [])
+                }
+                cg.restoreGState()
+                let corePath = UIBezierPath(ovalIn: coreRect)
+                UIColor.systemGreen.setFill()
+                corePath.fill()
+                UIColor.white.withAlphaComponent(0.9).setStroke()
+                corePath.lineWidth = 1
+                corePath.stroke()
+            }
         }
         let snapshotView = UIImageView(image: snapshot)
         snapshotView.frame = frame.insetBy(dx: -overhang, dy: -overhang)
@@ -3871,6 +4191,12 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
         let path = UIBezierPath(roundedRect: bounds.offsetBy(dx: overhang, dy: overhang),
                                 cornerRadius: bounds.width * 0.2667)
         path.append(UIBezierPath(ovalIn: badgeRect.offsetBy(dx: overhang, dy: overhang)))
+        if isFrontApp {
+            // The dot's halo reaches past the icon's
+            // corner; without its disc in the visible
+            // path the preview would clip it there.
+            path.append(UIBezierPath(ovalIn: haloRect.offsetBy(dx: overhang, dy: overhang)))
+        }
         parameters.visiblePath = path
         let target = UIPreviewTarget(container: superview ?? self, center: center)
         return UITargetedPreview(view: snapshotView, parameters: parameters, target: target)
@@ -3913,6 +4239,7 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
 private struct DockIconTouchObserver: UIViewRepresentable {
     var badgeSize: CGFloat
     var previewImage: UIImage?
+    var isFrontApp: Bool
     var onBegan: () -> Void
     var onMoved: (Bool) -> Void
     var onEnded: (Bool, CGRect, CGFloat) -> Void
@@ -3920,6 +4247,8 @@ private struct DockIconTouchObserver: UIViewRepresentable {
     var onLongPress: () -> Void
     var menuProvider: () -> UIMenu?
     var onMenuWillDisplay: () -> Void
+    var onPreviewWillLift: () -> Void
+    var onMenuWillEnd: () -> Void
 
     func makeUIView(context: Context) -> DockIconTouchView {
         let view = DockIconTouchView()
@@ -3934,6 +4263,7 @@ private struct DockIconTouchObserver: UIViewRepresentable {
     private func wire(_ view: DockIconTouchView) {
         view.badgeSize = badgeSize
         view.previewImage = previewImage
+        view.isFrontApp = isFrontApp
         view.onBegan = onBegan
         view.onMoved = onMoved
         view.onEnded = onEnded
@@ -3941,6 +4271,8 @@ private struct DockIconTouchObserver: UIViewRepresentable {
         view.onLongPress = onLongPress
         view.menuProvider = menuProvider
         view.onMenuWillDisplay = onMenuWillDisplay
+        view.onPreviewWillLift = onPreviewWillLift
+        view.onMenuWillEnd = onMenuWillEnd
     }
 }
 

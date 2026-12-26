@@ -48,7 +48,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCQuickSwitchHaptics", store: LCUtils.appGroupUserDefault) var quickSwitchHaptics = true
     // Dock icon long press (Ann 2026-12-26): the
     // picked actions, comma-joined raw values; a
-    // missing key means all four. The picker page
+    // missing key means all five. The picker page
     // below edits it; the dock reads the same key.
     @AppStorage(LCDockLongPressAction.defaultsKey, store: LCUtils.appGroupUserDefault) var dockLongPressActionsRaw: String = LCDockLongPressAction.defaultRawValue
     @State private var showBreathingColorPicker = false
@@ -418,13 +418,7 @@ private struct LCDockLongPressSettingView: View {
                 } else {
                     actions.removeAll { $0 == action }
                 }
-                // Stored in declaration order, so the
-                // menu order never depends on the order
-                // the toggles were flipped.
-                actionsRaw = LCDockLongPressAction.allCases
-                    .filter { actions.contains($0) }
-                    .map(\.rawValue)
-                    .joined(separator: ",")
+                actionsRaw = LCDockLongPressAction.storedRawValue(for: actions)
             }
         )
     }

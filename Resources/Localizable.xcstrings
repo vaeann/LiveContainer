@@ -20309,6 +20309,29 @@
         }
       }
     },
+    "lc.multitask.dockLongPress.minimize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化"
+          }
+        }
+      }
+    },
     "lc.multitask.dockLongPress.pip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24044,19 +24067,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick what a long press on a dock icon does. One picked action runs at once; two or more pop a menu to choose from; none picked means the long press does nothing."
+            "value" : "Pick what a long press on a dock icon does. The state the window is already in is not offered. One available action runs at once; two or more pop a menu to choose from; none available means the long press does nothing."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择长按任务栏图标时执行的功能。只选一个，长按直接执行；选多个，长按弹出菜单再选；一个都不选，长按无动作。"
+            "value" : "选择长按任务栏图标时执行的功能。窗口当前所处的状态不会出现。只剩一个可用功能时，长按直接执行；多个可用时，长按弹出菜单再选；没有可用功能时，长按无动作。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇長按任務欄圖標時執行的功能。只選一個，長按直接執行；選多個，長按彈出選單再選；一個都不選，長按無動作。"
+            "value" : "選擇長按任務欄圖標時執行的功能。視窗目前所處的狀態不會出現。只剩一個可用功能時，長按直接執行；多個可用時，長按彈出選單再選；沒有可用功能時，長按無動作。"
           }
         }
       }
