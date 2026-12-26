@@ -6,12 +6,6 @@ import Intents
         
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? ) -> Bool {
         application.shortcutItems = nil
-        // Dock icon long press gained 最小化 after the
-        // other four actions (Ann 2026-12-26): a set
-        // stored before it existed gains it once, here
-        // at launch, so Settings and the dock both read
-        // the migrated set from the first screen on.
-        LCDockLongPressAction.migrateMinimizeIfNeeded()
         UserDefaults.standard.removeObject(forKey: "LCNeedToAcquireJIT")
         
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { _ in
