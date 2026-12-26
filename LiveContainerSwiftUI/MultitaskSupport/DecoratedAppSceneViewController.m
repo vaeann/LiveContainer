@@ -346,6 +346,11 @@ static const CGFloat LCResizeHandleSize = 44;
 
 - (void)closeWindow {
     _isAppTerminationRequested = true;
+    // Closing a PiP app stops its PiP first (existing
+    // instance only: no PiP manager, nothing to stop),
+    // so no PiP window is left pointing at an exited
+    // app (Ann 2026-12-26).
+    [PiPManager.existingShared stopPiPForClosingVC:self.appSceneVC];
     if([_appSceneVC isAppRunning]) {
         [_appSceneVC terminate];
     } else {
@@ -407,16 +412,27 @@ static const CGFloat LCResizeHandleSize = 44;
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.view.alpha = 0;
     } completion:^(BOOL finished) {
+        if (!finished) return;
         self.view.hidden = YES;
         [self setTapOutsideScrimVisible:NO];
+        [[MultitaskDockManager shared] updateStatusBarFix];
     }];
+    // The front-app marker follows window visibility
+    // (Ann 2026-12-26): alpha's model value is already
+    // 0, so refresh now instead of leaving this app
+    // marked front while it sits in PiP — that stale
+    // mark ate the first tap on its dock icon.
+    [[MultitaskDockManager shared] updateStatusBarFix];
 }
 
 - (void)unminimizeWindowPiP {
+    self.view.hidden = NO;
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
-        self.view.hidden = NO;
         self.view.alpha = 1;
-    } completion:nil];
+    } completion:^(BOOL finished) {
+        [[MultitaskDockManager shared] updateStatusBarFix];
+    }];
+    [[MultitaskDockManager shared] updateStatusBarFix];
 }
 
 - (void)maximizeWindow {
@@ -467,6 +483,9 @@ static const CGFloat LCResizeHandleSize = 44;
 }
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
+    // An app that exits on its own while in PiP gets
+    // the same stop as a manual close.
+    [PiPManager.existingShared stopPiPForClosingVC:self.appSceneVC];
     NSNumber *skipStored = [NSUserDefaults.lcSharedDefaults objectForKey:@"LCSkipTerminatedScreen"];
     BOOL skipTerminationScreen = skipStored ? skipStored.boolValue : YES;
     BOOL isManual = _isAppTerminationRequested;

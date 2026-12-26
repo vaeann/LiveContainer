@@ -24,6 +24,13 @@ API_AVAILABLE(ios(16.0))
 - (BOOL)isPiPWithVC:(AppSceneViewController*)vc;
 - (BOOL)isPiPWithDecoratedVC:(UIViewController*)vc;
 - (void)stopPiP;
+// Stop PiP because this app is closing: the window
+// must not be un-minimized back onto the stage, and a
+// kept controller for it is dropped.
+- (void)stopPiPForClosingVC:(AppSceneViewController*)vc;
+// Cancel a queued switch to this app (it was tapped
+// to come to the front instead). YES if one was queued.
+- (BOOL)cancelPendingPiPWithVC:(AppSceneViewController*)vc;
 - (void)startPiPWithVC:(AppSceneViewController*)vc;
 
 @end

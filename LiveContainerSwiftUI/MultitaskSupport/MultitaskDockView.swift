@@ -2221,7 +2221,7 @@ class AppInfoProvider {
     // caller knows which icon was tapped (dock icon, banner),
     // it passes that icon's frame in window coordinates and the window
     // grows out of it, iOS-style (Ann 2026-11-23).
-    func bringMultitaskViewToFront(uuid: String, from sourceRect: CGRect? = nil) -> Bool {
+    func bringMultitaskViewToFront(uuid: String, from sourceRect: CGRect? = nil, completion: (() -> Void)? = nil) -> Bool {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             return false
         }
@@ -2229,7 +2229,7 @@ class AppInfoProvider {
         for window in windowScene.windows {
             if let targetView = findMultitaskView(in: window, withUUID: uuid) {
                 passURLSchemeToView(targetView)
-                animateViewAppearance(targetView, from: sourceRect, in: window)
+                animateViewAppearance(targetView, from: sourceRect, in: window, completion: completion)
                 // Every reopen path funnels through here (home
                 // grid, banner, dock icon, previous-app jump):
                 // re-derive the window's scrim from the dock's
@@ -2254,7 +2254,7 @@ class AppInfoProvider {
         }
     }
 
-    private func animateViewAppearance(_ view: UIView, from sourceRect: CGRect?, in window: UIWindow) {
+    private func animateViewAppearance(_ view: UIView, from sourceRect: CGRect?, in window: UIWindow, completion: (() -> Void)? = nil) {
         let isHidden = view.isHidden || view.alpha < 0.1
         let decoratedVC = view._viewDelegate() as? DecoratedAppSceneViewController
         let isMaximized = decoratedVC?.isMaximized ?? false
@@ -2286,6 +2286,13 @@ class AppInfoProvider {
             // if one is running, and no instance means
             // none is — creating one here would activate
             // the audio session for nothing.
+            // Tapping an app queued to switch into PiP
+            // cancels the queue: it comes to the front
+            // instead of entering PiP when the old one
+            // finishes stopping.
+            if let decoratedVC = view._viewDelegate() as? DecoratedAppSceneViewController {
+                _ = PiPManager.existingShared?.cancelPendingPiP(withVC: decoratedVC.appSceneVC)
+            }
             if let decoratedVC = view._viewDelegate(),
                let pipManager = PiPManager.existingShared,
                pipManager.isPiP(withDecoratedVC: decoratedVC) {
@@ -2318,13 +2325,15 @@ class AppInfoProvider {
                     view.transform = .identity
                     view.frame = origFrame
                     view.layer.cornerRadius = origCornerRadius
-                }
+                },
+                completion: { _ in completion?() }
             )
         } else {
             // 已经在台上的窗口切到前台不做任何缩放（Ann 2026-11-23
             // 定）：原来有个 1.02 倍的放大脉冲，iOS 切换 App 时没
             // 有这种缩放，看着别扭。直接置前，和系统一致。
             bringViewToFront(view, in: window)
+            completion?()
         }
     }
 
@@ -2530,6 +2539,16 @@ class AppInfoProvider {
         vc.maximizeWindow()
     }
 
+    /// Whether this app is the one in PiP (starting,
+    /// up, stopping, or queued to switch in). Read-only:
+    /// existingShared never creates the manager, so
+    /// checking never activates the audio session.
+    func isPiPApp(uuid: String) -> Bool {
+        guard let app = apps.first(where: { $0.appUUID == uuid }),
+              let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return false }
+        return PiPManager.existingShared?.isPiP(withVC: vc.appSceneVC) ?? false
+    }
+
     /// Long press on a dock icon starts PiP for that
     /// app (Ann 2026-12-26): the one fixed action, no
     /// Settings picker and no menu. Only starting:
@@ -2555,8 +2574,13 @@ class AppInfoProvider {
         let pipManager = PiPManager.shared!
         let start = { pipManager.startPiP(withVC: vc.appSceneVC) }
         if let view = app.view, view.isHidden || view.alpha < 0.1 {
-            _ = bringMultitaskViewToFront(uuid: app.appUUID)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: start)
+            // Start from the bring-to-front animation's
+            // completion, not a guessed fixed delay
+            // (Ann 2026-12-26): the window is on stage
+            // exactly when PiP's source view needs it.
+            if !bringMultitaskViewToFront(uuid: app.appUUID, completion: start) {
+                start()
+            }
         } else {
             start()
         }
@@ -3425,6 +3449,7 @@ struct AppIconView: View {
         // must not switch apps, even when PiP is
         // already up and nothing happens.
         longPressTriggered = true
+        lastFrontTapTime = nil
         isPressed = false
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         dockManager.startPiPFromDockLongPress(uuid: app.appUUID)
@@ -3486,6 +3511,40 @@ struct AppIconView: View {
                     // front icon buzzed even when nothing happened
                     // (and twice on a double tap) — Ann noticed
                     // (2026-11-23). Only a real action buzzes now.
+                    // The PiP app's icon (Ann 2026-12-26):
+                    // its window is hidden behind PiP, so
+                    // it is never the front app and the
+                    // front-app double-tap path cannot
+                    // reach it — the first tap used to be
+                    // eaten as a plain switch that
+                    // collapsed the dock before a second
+                    // tap could land. First tap brings it
+                    // back and stops PiP, dock stays open;
+                    // a second tap inside the double-tap
+                    // window toggles maximized/windowed
+                    // and collapses, same as the front
+                    // app. The first tap's time is kept
+                    // so that if PiP has already stopped
+                    // and this app is front again, the
+                    // second tap lands in handleFrontAppTap
+                    // and still counts as the double tap.
+                    if dockManager.isPiPApp(uuid: app.appUUID) {
+                        let now = Date()
+                        if let last = lastFrontTapTime, now.timeIntervalSince(last) < 0.4 {
+                            lastFrontTapTime = nil
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID, from: iconRect)
+                            dockManager.toggleMaximized(uuid: app.appUUID)
+                            if !dockManager.isCollapsed {
+                                dockManager.toggleDockCollapse()
+                            }
+                        } else {
+                            lastFrontTapTime = now
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID, from: iconRect)
+                        }
+                        return
+                    }
                     if app.appUUID == dockManager.frontAppUUID {
                         handleFrontAppTap()
                         return
@@ -3556,7 +3615,7 @@ struct AppIconView: View {
         // 口才收起，显得肉。双击保留：切最大化/窗口化，然后
         // 收起坞。
         let now = Date()
-        if let last = lastFrontTapTime, now.timeIntervalSince(last) < 0.3 {
+        if let last = lastFrontTapTime, now.timeIntervalSince(last) < 0.4 {
             lastFrontTapTime = nil
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             dockManager.toggleMaximized(uuid: app.appUUID)
@@ -3629,6 +3688,11 @@ private final class DockIconTouchView: UIView {
     /// top-right corner (see AppIconView).
     var badgeSize: CGFloat = 0
     private var startLocation: CGPoint = .zero
+    /// Touch start in window coordinates: movement is
+    /// measured there, not in the icon's own bounds,
+    /// so the dock sliding under a still finger does
+    /// not read as the finger sliding (Ann 2026-12-26).
+    private var startWindowLocation: CGPoint = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -3656,6 +3720,7 @@ private final class DockIconTouchView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let touch = touches.first {
             startLocation = touch.location(in: self)
+            startWindowLocation = touch.location(in: nil)
         }
         onBegan?()
         super.touchesBegan(touches, with: event)
@@ -3675,7 +3740,8 @@ private final class DockIconTouchView: UIView {
             // The switch animation grows out of the icon's own rect,
             // in window coordinates.
             let iconRect = convert(bounds, to: nil)
-            let moved = hypot(location.x - startLocation.x, location.y - startLocation.y)
+            let windowLocation = touch.location(in: nil)
+            let moved = hypot(windowLocation.x - startWindowLocation.x, windowLocation.y - startWindowLocation.y)
             onEnded?(inside, iconRect, moved)
         }
         super.touchesEnded(touches, with: event)
