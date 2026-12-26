@@ -3266,6 +3266,18 @@ public struct MultitaskDockSwiftView: View {
     @State private var isMoving: Bool = false
     @State private var homeLongPressTriggered = false
     @State private var showCloseAllConfirm = false
+    /// An icon's long-press menu preview is lifted:
+    /// the whole dock hides, not just that icon
+    /// (Ann 2026-12-26). The system enlarges the
+    /// lifted snapshot and shifts it toward the
+    /// menu, so with the capsule still up the icon
+    /// read as escaped from the bar; with the bar
+    /// gone there is nothing for it to escape from.
+    /// Only the visuals hide — capsule, every icon,
+    /// the Home tile. The icons' clear touch views
+    /// stay at full alpha, or UIKit would take the
+    /// menu interaction away with them.
+    @State private var isDockHiddenForMenu = false
 
     /// The icons' pop state (Ann 2026-12-01, Weizhu's pop
     /// ported): seated (true) at rest. An opening dock
@@ -3354,7 +3366,9 @@ public struct MultitaskDockSwiftView: View {
         ZStack {
             VStack(spacing: 8) {
                 ForEach(Array(dockManager.apps.enumerated()), id: \.element.id) { pair in
-                    AppIconView(app: pair.element)
+                    AppIconView(app: pair.element,
+                                    isDockHiddenForMenu: isDockHiddenForMenu,
+                                    onMenuPreviewLiftChanged: { isDockHiddenForMenu = $0 })
                         .opacity(popShown || iconPopMode == 2 ? 1 : 0)
                         .scaleEffect(popShown || iconPopMode == 2 ? 1 : 0.6)
                         .offset(x: popShown || iconPopMode == 2 ? 0 : popHiddenOffsetX)
@@ -3390,7 +3404,7 @@ public struct MultitaskDockSwiftView: View {
                                 showCloseAllConfirm = true
                             }
                     )
-                    .opacity(popShown || iconPopMode == 2 ? 1 : 0)
+                    .opacity(isDockHiddenForMenu ? 0 : (popShown || iconPopMode == 2 ? 1 : 0))
                     .scaleEffect(popShown || iconPopMode == 2 ? 1 : 0.6)
                     .offset(x: popShown || iconPopMode == 2 ? 0 : popHiddenOffsetX)
                     .animation(popAnimation(forSlot: dockManager.apps.count, total: dockManager.apps.count + 1), value: popShown)
@@ -3431,16 +3445,24 @@ public struct MultitaskDockSwiftView: View {
             // Pill-shaped dock (Ann 2026-11-22): a capsule reads as
             // one floating control, not a panel. (The collapsed
             // resting visual is the handle.)
+            // While a menu preview is lifted the
+            // capsule goes invisible with the rest of
+            // the dock (see isDockHiddenForMenu) —
+            // same modifier structure, only the glass
+            // / fill values change, so the content
+            // subtree (and the icons' touch views
+            // carrying the menu interaction) is never
+            // rebuilt mid-menu.
             .modifier { content in
                 if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    content.glassEffect(.regular, in: .capsule)
+                    content.glassEffect(isDockHiddenForMenu ? .identity : .regular, in: .capsule)
                 } else {
                     content.background(
                         Capsule()
-                            .fill(Color.black.opacity(dockManager.isDockHidden ? 0.3 : 0.7))
+                            .fill(Color.black.opacity(isDockHiddenForMenu ? 0 : (dockManager.isDockHidden ? 0.3 : 0.7)))
                             .overlay(
                                 Capsule()
-                                    .stroke(Color.white.opacity(dockManager.isDockHidden ? 0.1 : 0.3), lineWidth: 1)
+                                    .stroke(Color.white.opacity(isDockHiddenForMenu ? 0 : (dockManager.isDockHidden ? 0.1 : 0.3)), lineWidth: 1)
                             )
                     )
                 }
@@ -3677,6 +3699,18 @@ private struct FrontAppMarkerView: View {
 @available(iOS 16.0, *)
 struct AppIconView: View {
     let app: DockAppModel
+    /// The whole dock is hidden for a lifted menu
+    /// preview (see
+    /// MultitaskDockSwiftView.isDockHiddenForMenu):
+    /// every icon's visuals hide with it, this one
+    /// included — the lifted snapshot is the icon
+    /// on screen, and the original underneath would
+    /// peek out behind it, enlarged and shifted by
+    /// the system. The touch observer overlay stays
+    /// visible (it is clear), or UIKit would take
+    /// the interaction away with it.
+    let isDockHiddenForMenu: Bool
+    let onMenuPreviewLiftChanged: (Bool) -> Void
     @State private var isPressed = false
     /// A long press (or its menu) already handled this
     /// touch; the release must not also switch apps.
@@ -3684,20 +3718,6 @@ struct AppIconView: View {
     /// menu interaction cancelled cannot leave it stale
     /// and eat the next tap.
     @State private var longPressTriggered = false
-    /// The context menu's lifted preview is on screen.
-    /// That preview is a separately drawn snapshot
-    /// (the touch view itself is clear), so unlike
-    /// the app grid — where UIKit lifts the real
-    /// view — the SwiftUI icon, its red X and the
-    /// front app's green dot stay visible underneath
-    /// it: two icons, two red X, the original peeking
-    /// out behind the lifted one (Ann 2026-12-26
-    /// screenshot). Hide the original while the
-    /// preview is up — the snapshot draws all three,
-    /// dot included, so nothing is lost; the touch
-    /// observer itself stays visible, or UIKit
-    /// would take the interaction away with it.
-    @State private var isMenuPreviewLifted = false
     /// 上次点当前 App 图标的时间：双击切最大化靠它判定（单击
     /// 不做任何事，见 handleFrontAppTap）。
     @State private var lastFrontTapTime: Date?
@@ -3771,7 +3791,7 @@ struct AppIconView: View {
             }
         }
         .frame(width: iconSize, height: iconSize)
-        .opacity(isMenuPreviewLifted ? 0 : 1)
+        .opacity(isDockHiddenForMenu ? 0 : 1)
         .overlay {
             DockIconTouchObserver(
                 badgeSize: badgeSize,
@@ -3847,14 +3867,14 @@ struct AppIconView: View {
                     // The lift starts before the menu
                     // displays; hiding here, not in
                     // onMenuWillDisplay, keeps the
-                    // original from showing through
-                    // the lift animation.
+                    // dock from showing through the
+                    // lift animation.
                     longPressTriggered = true
                     isPressed = false
-                    isMenuPreviewLifted = true
+                    onMenuPreviewLiftChanged(true)
                 },
                 onMenuWillEnd: {
-                    isMenuPreviewLifted = false
+                    onMenuPreviewLiftChanged(false)
                 }
             )
         }
@@ -3874,17 +3894,17 @@ struct AppIconView: View {
                 _ = MultitaskManager.terminateApp(container: app.appUUID)
             }
             .offset(x: badgeSize * 0.25, y: -badgeSize * 0.25)
-            .opacity(isMenuPreviewLifted ? 0 : 1)
+            .opacity(isDockHiddenForMenu ? 0 : 1)
         }
         .overlay(alignment: .bottomTrailing) {
             if dockManager.frontAppUUID == app.appUUID {
                 FrontAppMarkerView()
                     .offset(x: FrontAppMarkerGeometry.cornerOffset,
                             y: FrontAppMarkerGeometry.cornerOffset)
-                    .opacity(isMenuPreviewLifted ? 0 : 1)
+                    .opacity(isDockHiddenForMenu ? 0 : 1)
             }
         }
-        .shadow(color: .black.opacity(isMenuPreviewLifted ? 0 : 0.3), radius: 4, x: 0, y: 3)
+        .shadow(color: .black.opacity(isDockHiddenForMenu ? 0 : 0.3), radius: 4, x: 0, y: 3)
         .scaleEffect(isPressed ? 1.15 : 1.0)
         .animation(.easeInOut(duration: 0.1), value: isPressed)
         .animation(.easeInOut(duration: MultitaskDockManager.Constants.standardAnimationDuration), value: dockManager.settingsChanged)
@@ -3895,7 +3915,7 @@ struct AppIconView: View {
             // Never come back still hidden if the dock
             // went away mid-menu and willEnd's
             // completion never landed.
-            isMenuPreviewLifted = false
+            onMenuPreviewLiftChanged(false)
         }
         .contentShape(Rectangle())
     }
@@ -3987,9 +4007,9 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
     var menuProvider: (() -> UIMenu?)?
     var onMenuWillDisplay: (() -> Void)?
     /// The lifted preview is about to show / the menu
-    /// interaction has ended, so the SwiftUI icon
-    /// underneath can hide / come back (see
-    /// AppIconView.isMenuPreviewLifted).
+    /// interaction has ended, so the whole dock can
+    /// hide / come back (see
+    /// MultitaskDockSwiftView.isDockHiddenForMenu).
     var onPreviewWillLift: (() -> Void)?
     var onMenuWillEnd: (() -> Void)?
     /// The red X badge's diameter, for keeping long
@@ -4050,9 +4070,9 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        // Only hide the original when a preview
+        // Only hide the dock when a preview
         // actually lifts; with no preview (icon not
-        // loaded yet) the original is all there is.
+        // loaded yet) the dock is all there is.
         let preview = targetedPreview()
         if preview != nil {
             onPreviewWillLift?()
@@ -4068,10 +4088,12 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 willEndFor configuration: UIContextMenuConfiguration,
                                 animator: UIContextMenuInteractionAnimating?) {
-        // Bring the original back only once the
+        // Bring the dock back only once the
         // dismiss animation has landed the preview
-        // on it; restoring at willEnd would show
-        // both icons again for the whole landing.
+        // on the icon's slot; restoring at willEnd
+        // would show the bar (and the original icon
+        // under the landing preview) again for the
+        // whole landing.
         if let animator {
             animator.addCompletion { [weak self] in
                 self?.onMenuWillEnd?()
@@ -4086,8 +4108,8 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
     /// into a snapshot (this view itself is clear,
     /// and the badge and dot are SwiftUI overlays, so
     /// none of it is in any snapshot UIKit could
-    /// take; the originals hide while the preview is
-    /// up, so whatever the snapshot leaves out is
+    /// take; the whole dock hides while the preview
+    /// is up, so whatever the snapshot leaves out is
     /// gone for the whole menu). The canvas grows by
     /// the badge's overhang on every side so the
     /// badge's protruding quarter is in the picture;
@@ -4133,8 +4155,18 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
                          cornerRadius: bounds.width * 0.2667).addClip()
             previewImage.draw(in: bounds)
             cg.restoreGState()
+            // The badge's shadow, the same one
+            // LCRunningCloseBadge draws (black 25%,
+            // radius 2, down 1) — the dock hides
+            // while the preview is up, so the
+            // snapshot is the only badge on screen.
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1),
+                         blur: 2,
+                         color: UIColor.black.withAlphaComponent(0.25).cgColor)
             UIColor.red.setFill()
             UIBezierPath(ovalIn: badgeRect).fill()
+            cg.restoreGState()
             // The badge's white X, the same half-diameter
             // glyph the badge itself draws.
             let arm = badgeSize * 0.25
@@ -4190,7 +4222,11 @@ private final class DockIconTouchView: UIView, UIContextMenuInteractionDelegate 
         parameters.backgroundColor = .clear
         let path = UIBezierPath(roundedRect: bounds.offsetBy(dx: overhang, dy: overhang),
                                 cornerRadius: bounds.width * 0.2667)
-        path.append(UIBezierPath(ovalIn: badgeRect.offsetBy(dx: overhang, dy: overhang)))
+        // Grown by the shadow's reach (radius 2,
+        // down 1) so the visible path does not
+        // clip it off the badge.
+        path.append(UIBezierPath(ovalIn: badgeRect.insetBy(dx: -3, dy: -3)
+            .offsetBy(dx: overhang, dy: overhang + 1)))
         if isFrontApp {
             // The dot's halo reaches past the icon's
             // corner; without its disc in the visible

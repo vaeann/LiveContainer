@@ -66,6 +66,7 @@ struct LCRunningCloseBadge: View {
                     .foregroundStyle(.white)
             }
             .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
